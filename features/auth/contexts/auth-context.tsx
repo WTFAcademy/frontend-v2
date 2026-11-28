@@ -5,7 +5,7 @@ import { useCookieState } from "ahooks";
 import { loginWithGithubApi } from "../api/use-auth-api";
 import { LOCAL_STORAGE_TOKEN_KEY } from "../constants";
 import type { SetState } from "ahooks/lib/createUseStorageState";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getUserApi } from "../api/use-user-api";
 import { TAuthUser } from "../type";
 import { useDisconnect } from "@reown/appkit/react";
@@ -36,6 +36,7 @@ export const AuthProvider = ({ children }: TProps) => {
     defaultValue: undefined,
     sameSite: "strict",
   });
+  const cache = useQueryClient();
   const { disconnect } = useDisconnect();
 
   const {
@@ -101,8 +102,9 @@ export const AuthProvider = ({ children }: TProps) => {
   const logout = useCallback(() => {
     setToken(undefined);
     disconnect();
-    refetchAuthUser();
-  }, [refetchAuthUser]);
+    cache.clear();
+    window.location.reload();
+  }, [cache, disconnect, setToken]);
 
   const state = useMemo(
     () => ({

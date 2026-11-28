@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Inter, Roboto, Roboto_Mono } from "next/font/google";
 import "@/styles/globals.css";
 import Providers from "../providers";
-import { headers } from "next/headers";
+import { walletStoreCookie, walletStoreJSON } from "@/features/auth/wallet-cookie";
+import { cookies } from "next/headers";
 import { Toaster } from "@/components/ui/sonner";
 import { getDictionary } from "./dictionaries";
 import DictionaryProvider from "@/features/lang";
@@ -36,7 +37,7 @@ export default async function RootLayout({
   children: React.ReactNode;
   params: { lang: string };
 }>) {
-  const cookies = headers().get("cookie");
+  const walletStore = walletStoreJSON(cookies().get(walletStoreCookie)?.value);
   const dictionary = await getDictionary(lang);
 
   return (
@@ -45,7 +46,7 @@ export default async function RootLayout({
         className={`${inter.variable} ${roboto.variable} ${roboto_mono.variable} antialiased min-h-screen w-full`}
       >
         <DictionaryProvider dictionary={dictionary}>
-          <Providers cookies={cookies}>
+          <Providers walletStore={walletStore}>
             {children}
             <Toaster richColors />
           </Providers>

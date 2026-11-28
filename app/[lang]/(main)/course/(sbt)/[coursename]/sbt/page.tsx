@@ -25,17 +25,17 @@ const CourseSbtPage = ({ params }: { params: { coursename: string } }) => {
 
   const { data: course } = useSuspenseQuery({
     queryKey: ["course", params.coursename],
-    queryFn: () => getCourseDetailByPath(params.coursename).catch(),
+    queryFn: () => getCourseDetailByPath(params.coursename),
   });
 
   useEffect(() => {
     setIsClaimed(!!get(course, "data.claim_address", null));
     setCourseId(get(course, "data.id", null));
     setDonationAmount(
-      Number(formatEther(BigInt(get(course, "data.sbt_token.price", 6900000000000000))))
+      formatEther(BigInt(get(course, "data.sbt_token.price", 0) || 0))
     );
     setCourse(get(course, "data", {} as TCourse));
-  }, [course]);
+  }, [course, setIsClaimed, setCourseId, setDonationAmount, setCourse]);
 
   if (course.code !== 0)
     return (
