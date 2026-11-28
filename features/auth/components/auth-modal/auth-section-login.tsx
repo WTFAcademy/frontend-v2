@@ -66,7 +66,7 @@ export const AuthSectionLogin = (props: AuthSectionLoginProps) => {
       if (error.message === "This wallet is not linked to any user") {
         updateStep(STEP.Register);
       } else {
-        toast.error("Login failed");
+        toast.error(t.login.Login_failed);
       }
     },
   });
@@ -76,7 +76,6 @@ export const AuthSectionLogin = (props: AuthSectionLoginProps) => {
       return await signInWithGithub();
     },
     onSuccess: (res: TResponse<TLoginWithGithubResponse>) => {
-      console.log("loginWithGithub", res);
       setToken(res.data.token);
       close();
       window.location.reload();

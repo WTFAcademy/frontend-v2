@@ -67,6 +67,19 @@ async function check(browser, { member, mobile, connected }) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
   try {
+    for (const status of [401, 503]) {
+      const context = await browser.newContext();
+      await context.addCookies([{ name: "wtf_token", value: "fixture", url: site }]);
+      await context.route("**/v1/user/profile", r => r.fulfill({status, json:{msg:"fixture"}}));
+      const page = await context.newPage();
+      const profile = page.waitForResponse(r => r.url().endsWith("/v1/user/profile"));
+      await page.goto(site + "/en/settings", {waitUntil:"domcontentloaded"});
+      await profile;
+      if (status === 401) await page.waitForFunction(() => !document.cookie.includes("wtf_token="));
+      assert.equal((await context.cookies()).some(c => c.name === "wtf_token"), status !== 401);
+      console.log("Passed profile session handling", status);
+      await context.close();
+    }
     for (const scenario of [
       { member: true },
       { member: true, mobile: true },

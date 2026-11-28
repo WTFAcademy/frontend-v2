@@ -18,8 +18,8 @@ export type TBindWalletResponse = {
     provider: string;
 }
 
-export const loginWithGithubApi = async (code: string) => {
-    const response = await request.post<TResponse<TLoginWithGithubResponse>>(`/login/github`, { code });
+export const loginWithGithubApi = async (code: string, signal?: AbortSignal) => {
+    const response = await request.post<TResponse<TLoginWithGithubResponse>>(`/login/github`, { code }, { signal, timeout: 20000 });
     return response.data;
 }
 

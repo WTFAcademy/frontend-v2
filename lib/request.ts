@@ -1,59 +1,35 @@
 import { LOCAL_STORAGE_TOKEN_KEY } from "@/features/auth/constants";
 import axios from "axios";
 
-export type TResponse<T> = {
-  data: T;
-  code: number;
-  msg: string;
-};
-
-export type TListResponse<T> = {
-  data: { list: T };
-  code: number;
-  msg: string;
-};
-
+export type TResponse<T> = { data: T; code: number; msg: string };
+export type TListResponse<T> = TResponse<{ list: T }>;
 export const request = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL,
 });
 
 request.interceptors.request.use((config) => {
-  // if (typeof window !== "undefined") {
-  //   const token = localStorage.getItem(LOCAL_STORAGE_TOKEN_KEY);
-  //   console.log("token", token);
-  //   if (token) {
-  //     config.headers.Authorization = `Bearer ${JSON.parse(token)}`;
-  //   }
-  // }
-
-  let locale;
-  let token;
-
+  let locale: string | undefined, token: string | undefined;
   if (typeof window !== "undefined") {
-    // 客户端获取 cookie
-    locale = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("NEXT_LOCALE="))
-      ?.split("=")[1];
-    token = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith(LOCAL_STORAGE_TOKEN_KEY))
-      ?.split("=")[1];
+    const cookie = (name: string) =>
+      document.cookie
+        .split(/;\s*/)
+        .find((row) => row.startsWith(name + "="))
+        ?.slice(name.length + 1);
+    const routeLang = window.location.pathname.split("/")[1];
+    locale = ["zh", "en"].includes(routeLang)
+      ? routeLang
+      : cookie("NEXT_LOCALE");
+    token = cookie(LOCAL_STORAGE_TOKEN_KEY);
   } else {
-    // 服务端获取 cookie
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { cookies } = require('next/headers');
-    try {
-      locale = cookies().get('NEXT_LOCALE')?.value;
-      token = cookies().get(LOCAL_STORAGE_TOKEN_KEY)?.value;
-    } catch (error) {
-      console.warn('Unable to access cookies on server side:', error);
-    }
+    const { cookies, headers } = require("next/headers");
+    locale =
+      headers().get("x-current-lang") || cookies().get("NEXT_LOCALE")?.value;
+    token = cookies().get(LOCAL_STORAGE_TOKEN_KEY)?.value;
   }
-
-  if (!config.headers.has("Language") && locale) config.headers.set("Language", locale);
+  if (!config.headers.get("Language") && locale)
+    config.headers.set("Language", locale);
   config.headers.Authorization = token ? `Bearer ${token}` : undefined;
   return config;
 });
-
 export default request;

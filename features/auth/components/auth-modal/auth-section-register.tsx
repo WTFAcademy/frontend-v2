@@ -18,6 +18,12 @@ import { toast } from "sonner";
 import { useDictionary } from "@/features/lang";
 import useSiwe from "../../hooks/use-siwe";
 import { TResponse } from "@/lib/request";
+function authErrorText(error: unknown, fallback: string) {
+  if (error instanceof Error && error.message) return error.message.split("\n")[0];
+  if (error && typeof error === "object" && "type" in error && typeof error.type === "string") return error.type;
+  return fallback;
+}
+
 type AuthSectionRegisterProps = {
   updateStep: (step: STEP) => void;
   close: () => void;
@@ -51,8 +57,8 @@ const StepSignInWithGitHub = ({
       setIsRegistering(true);
       setToken(res.data.token);
     },
-    onError: (error: any) => {
-      setError(error.message);
+    onError: (error: unknown) => {
+      setError(authErrorText(error, t.login.Login_failed));
     },
   });
 
@@ -80,7 +86,7 @@ const StepSignInWithGitHub = ({
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.2 }}
               >
-                {errorSignInWithGitHub?.message}
+                {authErrorText(errorSignInWithGitHub, t.login.Login_failed)}
               </motion.span>
             </AnimatePresence>
           )}
@@ -170,8 +176,8 @@ const StepSignMessageAndBindWallet = ({
       toast.success(t.login.Bind_wallet_successfully);
       close();
     },
-    onError: (error: any) => {
-      setError(error.message);
+    onError: (error: unknown) => {
+      setError(authErrorText(error, t.login.Login_failed));
     },
   });
 
@@ -204,7 +210,7 @@ const StepSignMessageAndBindWallet = ({
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.2 }}
                 >
-                  {errorSignMessageAndBindWallet?.message.split("\n")[0]}
+                  {authErrorText(errorSignMessageAndBindWallet, t.login.Login_failed)}
                 </motion.span>
               </AnimatePresence>
             )}

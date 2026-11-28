@@ -7,6 +7,8 @@ pnpm install
 pnpm dev
 ```
 
+本机使用 Node.js 22.22.1。请先在 .env.local 填入对应环境的 Reown Project ID 和 GitHub OAuth Client ID。运行 `pnpm test` 可检查铸造金额、OAuth 回调和 Markdown 渲染。
+
 ## 命名规范
 - 文件夹名：
     - 短横线命名

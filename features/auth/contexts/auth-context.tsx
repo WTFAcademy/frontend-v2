@@ -3,15 +3,18 @@
 import React, { useMemo, useState, useCallback } from "react";
 import { useCookieState } from "ahooks";
 import { loginWithGithubApi } from "../api/use-auth-api";
+import { githubPopup } from "../github-popup";
+import { isAxiosError } from "axios";
 import { LOCAL_STORAGE_TOKEN_KEY } from "../constants";
-import type { SetState } from "ahooks/lib/createUseStorageState";
-import { useQuery } from "@tanstack/react-query";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getUserApi } from "../api/use-user-api";
 import { TAuthUser } from "../type";
 import { useDisconnect } from "@reown/appkit/react";
 
 type TProps = {
   children: React.ReactNode;
+  initiallySignedIn: boolean;
 };
 
 type TAuthContext = {
@@ -22,91 +25,91 @@ type TAuthContext = {
   setIsRegistering: (register: boolean) => void;
   authUser: TAuthUser | null;
   signInWithGithub: () => Promise<any>;
-  setToken: (value?: SetState<string> | undefined) => void;
+  setToken: (value?: string) => void;
   refetchAuthUser: () => void;
   logout: () => void;
 };
 
 export const AuthContext = React.createContext<TAuthContext>(
-  {} as TAuthContext
+  {} as TAuthContext,
 );
 
-export const AuthProvider = ({ children }: TProps) => {
+export const AuthProvider = ({ children, initiallySignedIn }: TProps) => {
   const [isRegistering, setIsRegistering] = useState(false);
-  const [token, setToken] = useCookieState(LOCAL_STORAGE_TOKEN_KEY, {
+  const [token, writeToken] = useCookieState(LOCAL_STORAGE_TOKEN_KEY, {
     defaultValue: undefined,
     sameSite: "strict",
+    secure:
+      typeof window !== "undefined" && window.location.protocol === "https:",
   });
   const { disconnect } = useDisconnect();
-
+  const cache = useQueryClient();
+  const [mounted, setMounted] = useState(false);
+  const [sessionId, setSessionId] = useState("initial");
+  const popupAttempt = React.useRef<AbortController>();
+  React.useEffect(() => {
+    setMounted(true);
+    return () => popupAttempt.current?.abort();
+  }, []);
+  const setToken = useCallback(
+    (value?: string) => {
+      cache.clear();
+      writeToken(value);
+      setSessionId(crypto.randomUUID());
+    },
+    [cache, writeToken],
+  );
+  const isLogin = mounted ? !!token : initiallySignedIn;
+  const readerSession = isLogin ? sessionId : "guest";
   const {
     data: authUser,
     isPending: isPendingAuthUser,
     refetch: refetchAuthUser,
   } = useQuery({
-    queryKey: ["authUser", token],
-    queryFn: async () => {
-      const data = await getUserApi();
-      if (data.code === 0) {
-        return data.data;
-      } else {
-        // toast.error(data.msg);
-        setToken(undefined);
-        throw new Error(data.msg);
+    queryKey: ["authUser", readerSession],
+    enabled: mounted && !!token,
+    queryFn: async ({ signal }) => {
+      try {
+        const result = await getUserApi(signal);
+        if (result.code === 0) return result.data;
+        const invalid =
+          result.code === 401 ||
+          /not logged in|token (?:is )?(?:expired|malformed|invalid)|invalid token|unauthorized/i.test(
+            result.msg,
+          );
+        if (invalid && !signal.aborted) setToken(undefined);
+        throw new Error(result.msg);
+      } catch (error) {
+        if (
+          !signal.aborted &&
+          isAxiosError(error) &&
+          error.response?.status === 401
+        )
+          setToken(undefined);
+        throw error;
       }
     },
-    enabled: !!token,
   });
-
-  const signInWithGithub = useCallback(() => {
-    return new Promise((resolve, reject) => {
-      const uri = window.location.href.replace(window.location.origin, "");
-      const authUrl = `https://github.com/login/oauth/authorize?client_id=${process.env.NEXT_PUBLIC_GITHUB_CLIENT_ID}&redirect_uri=${window.location.origin}/redirect?uri=${uri}&scope=read:user user:email`;
-      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-      
-      // 打开新窗口
-      const authWindow = window.open(
-        authUrl,
-        "GitHub 登录",
-        isMobile ? "_blank" : "width=600,height=600"
-      );
-
-      // 创建一个只执行一次的事件处理函数
-      const handleMessage = async (event: MessageEvent) => {
-        if (event.origin !== window.location.origin) return;
-
-        if (event.data.type === "github-oauth") {
-          console.log("github-oauth", event.data.code);
-
-          // 关闭弹窗
-          authWindow?.close();
-
-          // 使用 code 获取 token
-          const data = await loginWithGithubApi(event.data.code);
-          if (data.data && data.code === 0) {
-            resolve(data);
-          } else {
-            reject(new Error("GitHub 登录失败"));
-          }
-
-          // 移除事件监听器
-          window.removeEventListener("message", handleMessage);
-        }
-      };
-
-      // 添加事件监听器
-      window.addEventListener("message", handleMessage, false);
-    });
+  const signInWithGithub = useCallback(async () => {
+    popupAttempt.current?.abort();
+    const attempt = new AbortController();
+    popupAttempt.current = attempt;
+    try {
+      const code = await githubPopup(attempt.signal);
+      const result = await loginWithGithubApi(code, attempt.signal);
+      if (attempt.signal.aborted || result.code !== 0 || !result.data?.token)
+        throw new Error(result.msg || "GitHub sign-in failed");
+      return result;
+    } finally {
+      if (popupAttempt.current === attempt) popupAttempt.current = undefined;
+    }
   }, []);
-
   const logout = useCallback(() => {
+    popupAttempt.current?.abort();
     setToken(undefined);
-    disconnect();
-    refetchAuthUser();
-  }, [refetchAuthUser]);
-
-  // An opaque cache scope changes with login, logout, or token replacement.
-  const readerSession = useMemo(() => token ? crypto.randomUUID() : "guest", [token]);
+    void disconnect();
+    window.location.reload();
+  }, [disconnect, setToken]);
   const state = useMemo(
     () => ({
       readerSession,
@@ -115,7 +118,7 @@ export const AuthProvider = ({ children }: TProps) => {
       signInWithGithub,
       setIsRegistering,
       setToken,
-      isLogin: !!token,
+      isLogin,
       isPendingAuthUser,
       refetchAuthUser,
       logout,
@@ -127,11 +130,11 @@ export const AuthProvider = ({ children }: TProps) => {
       signInWithGithub,
       setIsRegistering,
       setToken,
-      token,
+      isLogin,
       isPendingAuthUser,
       refetchAuthUser,
       logout,
-    ]
+    ],
   );
 
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;

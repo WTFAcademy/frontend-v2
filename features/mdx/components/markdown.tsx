@@ -3,10 +3,12 @@
 import { memo, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
+import rehypeSanitize from "rehype-sanitize";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import { escapeBrackets, escapeMhchem, fixMarkdownBold } from "../utils";
+import { markdownSchema } from "../schema";
+import { normalizeMathDelimiters } from "../utils";
 import { PhotoProvider, PhotoView } from "react-photo-view";
 import Image from "../../../components/image";
 import "react-photo-view/dist/react-photo-view.css";
@@ -22,7 +24,7 @@ function Markdown({
   mode?: "normal" | "quiz";
 }) {
   const escapedContent = useMemo(() => {
-    return fixMarkdownBold(escapeMhchem(escapeBrackets(children || "")));
+    return normalizeMathDelimiters(children || "");
   }, [children]);
 
   const components = useMemo(() => {
@@ -61,7 +63,7 @@ function Markdown({
   return (
     <article className={cn(mode === "normal" ? "wtf-mdx" : "wtf-quiz-mdx")}>
       <ReactMarkdown
-        rehypePlugins={[rehypeRaw, [rehypeKatex, { output: "mathml" }]]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSchema], [rehypeKatex, { output: "mathml" }]]}
         remarkPlugins={[remarkMath, remarkGfm]}
         components={components}
       >

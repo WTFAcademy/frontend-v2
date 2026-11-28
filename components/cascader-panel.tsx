@@ -125,12 +125,14 @@ export function CascaderLevel({ level, options }: CascaderLevelProps) {
       className={cn("min-w-[200px] border-r-[0.5px] p-2 border-wtf-border-line last:border-r-0")}
     >
       {options.map((option) => (
-        <motion.div
+        <motion.button
+          type="button"
+          onFocus={() => onHover(option.value, level)}
           key={option.value}
           onMouseEnter={() => onHover(option.value, level)}
           onClick={() => onSelect(option.value, level)}
           className={cn(
-            "flex items-center justify-between p-3 cursor-pointer",
+            "flex w-full items-center justify-between p-3 cursor-pointer",
             "relative"
           )}
         >
@@ -150,7 +152,7 @@ export function CascaderLevel({ level, options }: CascaderLevelProps) {
               }}
             />
           )}
-        </motion.div>
+        </motion.button>
       ))}
     </motion.div>
   );

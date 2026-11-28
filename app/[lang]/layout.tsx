@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Roboto, Roboto_Mono } from "next/font/google";
 import "@/styles/globals.css";
 import Providers from "../providers";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { walletStoreCookie, walletStoreJSON } from "@/features/auth/wallet-cookie";
 import { Toaster } from "@/components/ui/sonner";
 import { getDictionary } from "./dictionaries";
@@ -42,12 +42,12 @@ export default async function RootLayout({
   const dictionary = await getDictionary(lang);
 
   return (
-    <html lang={lang}>
+    <html lang={lang} suppressHydrationWarning>
       <body
         className={`${inter.variable} ${roboto.variable} ${roboto_mono.variable} antialiased min-h-screen w-full`}
       >
         <DictionaryProvider dictionary={dictionary}>
-          <Providers walletStore={walletStore}>
+          <Providers initiallySignedIn={!!cookies().get("wtf_token")?.value} walletStore={walletStore}>
             {children}
             <Toaster richColors />
           </Providers>
