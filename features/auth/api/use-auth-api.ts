@@ -1,13 +1,7 @@
 import { TAuthBindWalletBody, TAuthLoginWithEthereumBody } from "../type";
 import { request, TResponse } from "@/lib/request";
 
-export type TLoginWithGithubResponse = {
-    avatar: string;
-    email: string;
-    github: string;
-    token: string;
-    username: string;
-}
+export type BrowserSession = { session: string };
 
 export type TGetNonceResponse = {
     nonce: string;
@@ -18,8 +12,8 @@ export type TBindWalletResponse = {
     provider: string;
 }
 
-export const loginWithGithubApi = async (code: string) => {
-    const response = await request.post<TResponse<TLoginWithGithubResponse>>(`/login/github`, { code });
+export const loginWithGithubApi = async (code: string, signal?: AbortSignal) => {
+    const response = await request.post<TResponse<BrowserSession>>(`/login/github`, { code }, { signal, timeout: 20000 });
     return response.data;
 }
 
@@ -29,7 +23,7 @@ export const getNonceApi = async (address: string) => {
 }
 
 export const loginWithEthereumApi = async (body: TAuthLoginWithEthereumBody) => {
-    const response = await request.post(`/login/wallet`, body);
+    const response = await request.post<TResponse<BrowserSession>>(`/login/wallet`, body);
     return response.data;
 }
 

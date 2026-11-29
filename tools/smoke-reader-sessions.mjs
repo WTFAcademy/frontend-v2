@@ -1,5 +1,5 @@
 // Run next build (or dev) with NEXT_PUBLIC_API_URL=http://127.0.0.1:4499/v1,
-// then start that site on 127.0.0.1:4399 before running this script.
+// then start that site on 127.0.0.1:4398 before running this script.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 const markers = ["fixture-alice", "fixture-bob", "fixture-guest"];
@@ -32,9 +32,9 @@ try {
   await Promise.all(
     markers.map(async (name) => {
       const cookie =
-        "NEXT_LOCALE=zh; fixture_private=not-a-client-prop" +
-        (name === "fixture-guest" ? "" : "; wtf_token=" + name);
-      const response = await fetch("http://127.0.0.1:4399/zh/course/qa/intro", {
+        "NEXT_LOCALE=en; fixture_private=not-a-client-prop" +
+        (name === "fixture-guest" ? "" : "; __Host-wtf_session=" + name);
+      const response = await fetch("http://127.0.0.1:4398/zh/course/qa/intro", {
         headers: { cookie },
       });
       assert.equal(response.status, 200);
@@ -49,7 +49,7 @@ try {
     }),
   );
   console.log(
-    "PASS two concurrent sessions and a guest render isolated HTML without forwarding unrelated cookies",
+    "PASS two concurrent sessions and a guest render isolated HTML in the URL locale",
   );
 } finally {
   server.close();

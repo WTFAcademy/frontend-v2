@@ -1,30 +1,21 @@
-'use client'
+"use client";
 
-import { useSearchParams } from 'next/navigation';
-import { useEffect, Suspense, useRef } from 'react';
+import { useEffect } from "react";
 
-const RedirectContent = () => {
-    const searchParams = useSearchParams();
-    const code = searchParams.get('code');
-    const hasSentMessage = useRef(false);
-
-    useEffect(() => {
-        if (code && !hasSentMessage.current) {
-            hasSentMessage.current = true;
-            window.opener.postMessage({ type: 'github-oauth', code: code }, window.location.origin);
-            window.close();
-        }
-    }, [code]);
-
-    return <div>Redirecting...</div>
+export default function RedirectPage() {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    window.history.replaceState(null, "", window.location.pathname);
+    if (window.opener && params.has("state")) {
+      window.opener.postMessage(
+        {
+          type: "github-oauth",
+          state: params.get("state"),
+          code: params.get("code"),
+        },
+        window.location.origin,
+      );
+    }
+  }, []);
+  return <p>GitHub · WTF Academy</p>;
 }
-
-const RedirectPage = () => {
-    return (
-        <Suspense fallback={<div>Loading...</div>}>
-            <RedirectContent />
-        </Suspense>
-    );
-}
-
-export default RedirectPage;

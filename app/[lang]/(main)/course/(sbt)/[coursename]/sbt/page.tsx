@@ -15,17 +15,19 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { useAtom, useSetAtom } from "jotai";
 import { get } from "lodash-es";
 import { useEffect } from "react";
+import useAuth from "@/features/auth/hooks/use-auth";
 import { formatEther } from "viem";
 
-const CourseSbtPage = ({ params }: { params: { coursename: string } }) => {
+const CourseSbtPage = ({ params }: { params: { coursename: string; lang: string } }) => {
+  const {readerSession} = useAuth();
   const [isClaimed, setIsClaimed] = useAtom(claimAtom);
   const setCourseId = useSetAtom(courseIdAtom);
   const setDonationAmount = useSetAtom(donationAmountAtom);
   const setCourse = useSetAtom(courseAtom);
 
   const { data: course } = useSuspenseQuery({
-    queryKey: ["course", params.coursename],
-    queryFn: () => getCourseDetailByPath(params.coursename),
+    queryKey: ["sbtCourse", params.lang, params.coursename, readerSession],
+    queryFn: () => getCourseDetailByPath(params.coursename, params.lang),
   });
 
   useEffect(() => {
@@ -62,7 +64,7 @@ const CourseSbtPage = ({ params }: { params: { coursename: string } }) => {
           <span className="font-base text-center mt-6">NFT Certificate</span>
         </div>
         <div className="flex-1">
-          {isClaimed ? <ClaimSuccess /> : <ClaimStepper />}
+          {isClaimed ? <ClaimSuccess /> : <ClaimStepper key={readerSession + course.data.id} />}
         </div>
       </div>
     </div>

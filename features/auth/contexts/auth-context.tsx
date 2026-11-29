@@ -1,10 +1,13 @@
 "use client";
 
 import React, { useMemo, useState, useCallback } from "react";
-import { useCookieState } from "ahooks";
-import { loginWithGithubApi } from "../api/use-auth-api";
-import { LOCAL_STORAGE_TOKEN_KEY } from "../constants";
-import type { SetState } from "ahooks/lib/createUseStorageState";
+import request, { type TResponse } from "@/lib/request";
+import { toast } from "sonner";
+import { loginWithGithubApi, type BrowserSession } from "../api/use-auth-api";
+import { githubPopup } from "../github-popup";
+import { isAxiosError } from "axios";
+
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getUserApi } from "../api/use-user-api";
 import { TAuthUser } from "../type";
@@ -12,123 +15,150 @@ import { useDisconnect } from "@reown/appkit/react";
 
 type TProps = {
   children: React.ReactNode;
+  initialSession: string;
 };
 
 type TAuthContext = {
+  readerSession: string;
   isPendingAuthUser: boolean;
   isLogin: boolean;
   isRegistering: boolean;
   setIsRegistering: (register: boolean) => void;
   authUser: TAuthUser | null;
-  signInWithGithub: () => Promise<any>;
-  setToken: (value?: SetState<string> | undefined) => void;
+  signInWithGithub: () => Promise<TResponse<BrowserSession>>;
+  acceptSession: (session: string) => void;
   refetchAuthUser: () => void;
   logout: () => void;
 };
 
 export const AuthContext = React.createContext<TAuthContext>(
-  {} as TAuthContext
+  {} as TAuthContext,
 );
 
-export const AuthProvider = ({ children }: TProps) => {
+export const AuthProvider = ({ children, initialSession }: TProps) => {
   const [isRegistering, setIsRegistering] = useState(false);
-  const [token, setToken] = useCookieState(LOCAL_STORAGE_TOKEN_KEY, {
-    defaultValue: undefined,
-    sameSite: "strict",
-  });
-  const cache = useQueryClient();
   const { disconnect } = useDisconnect();
-
+  const cache = useQueryClient();
+  const [mounted, setMounted] = useState(false);
+  const [session, setSession] = useState(initialSession);
+  const popupAttempt = React.useRef<AbortController>();
+  React.useEffect(() => {
+    setMounted(true);
+    const sync = (event: StorageEvent) => {
+      if (event.key === "academy.session.changed") window.location.reload();
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      popupAttempt.current?.abort();
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+  const acceptSession = useCallback((value: string) => {
+    document.documentElement.dataset.academySession = value;
+    cache.clear();
+    setSession(value);
+    try { localStorage.setItem("academy.session.changed", crypto.randomUUID()); } catch { /* Storage may be disabled. */ }
+  }, [cache]);
+  const endSession = useCallback(async (id: string) => {
+    await request.post("/session/logout", null, { headers: { "X-Academy-Session": id } });
+    // A different tab may have signed in while our logout response was in flight.
+    // Read the resulting cookie jar before clearing client state or disconnecting a wallet.
+    let current = "";
+    try {
+      const result = await request.get<TResponse<BrowserSession>>("/session/current");
+      current = result.data.data.session;
+    } catch (error) {
+      // During frontend-first rollout the previous adapter has no current-session endpoint.
+      if (!isAxiosError(error) || error.response?.status !== 404 || id.startsWith("s2.")) throw error;
+    }
+    if (document.documentElement.dataset.academySession === id) acceptSession(current);
+    return !current && !document.documentElement.dataset.academySession;
+  }, [acceptSession]);
+  const isLogin = Boolean(session);
+  const readerSession = session || "guest";
   const {
     data: authUser,
     isPending: isPendingAuthUser,
     refetch: refetchAuthUser,
   } = useQuery({
-    queryKey: ["authUser", token],
-    queryFn: async () => {
-      const data = await getUserApi();
-      if (data.code === 0) {
-        return data.data;
-      } else {
-        // toast.error(data.msg);
-        setToken(undefined);
-        throw new Error(data.msg);
+    queryKey: ["authUser", readerSession],
+    enabled: mounted && isLogin,
+    queryFn: async ({ signal }) => {
+      try {
+        const result = await getUserApi(signal);
+        if (result.code === 0) return result.data;
+        const invalid =
+          result.code === 401 ||
+          /not logged in|token (?:is )?(?:expired|malformed|invalid)|invalid token|unauthorized/i.test(
+            result.msg,
+          );
+        if (invalid && !signal.aborted) await endSession(session);
+        throw new Error(result.msg);
+      } catch (error) {
+        if (
+          !signal.aborted &&
+          isAxiosError(error) &&
+          error.response?.status === 401
+        )
+          await endSession(session);
+        throw error;
       }
     },
-    enabled: !!token,
   });
-
-  const signInWithGithub = useCallback(() => {
-    return new Promise((resolve, reject) => {
-      const uri = window.location.href.replace(window.location.origin, "");
-      const authUrl = `https://github.com/login/oauth/authorize?client_id=${process.env.NEXT_PUBLIC_GITHUB_CLIENT_ID}&redirect_uri=${window.location.origin}/redirect?uri=${uri}&scope=read:user user:email`;
-      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-      
-      // 打开新窗口
-      const authWindow = window.open(
-        authUrl,
-        "GitHub 登录",
-        isMobile ? "_blank" : "width=600,height=600"
-      );
-
-      // 创建一个只执行一次的事件处理函数
-      const handleMessage = async (event: MessageEvent) => {
-        if (event.origin !== window.location.origin) return;
-
-        if (event.data.type === "github-oauth") {
-          console.log("github-oauth", event.data.code);
-
-          // 关闭弹窗
-          authWindow?.close();
-
-          // 使用 code 获取 token
-          const data = await loginWithGithubApi(event.data.code);
-          if (data.data && data.code === 0) {
-            resolve(data);
-          } else {
-            reject(new Error("GitHub 登录失败"));
-          }
-
-          // 移除事件监听器
-          window.removeEventListener("message", handleMessage);
-        }
-      };
-
-      // 添加事件监听器
-      window.addEventListener("message", handleMessage, false);
-    });
+  const signInWithGithub = useCallback(async () => {
+    popupAttempt.current?.abort();
+    const attempt = new AbortController();
+    popupAttempt.current = attempt;
+    try {
+      const code = await githubPopup(attempt.signal);
+      const result = await loginWithGithubApi(code, attempt.signal);
+      if (attempt.signal.aborted || result.code !== 0 || !result.data?.session)
+        throw new Error(result.msg || "GitHub sign-in failed");
+      return result;
+    } finally {
+      if (popupAttempt.current === attempt) popupAttempt.current = undefined;
+    }
   }, []);
-
-  const logout = useCallback(() => {
-    setToken(undefined);
-    disconnect();
-    cache.clear();
-    window.location.reload();
-  }, [cache, disconnect, setToken]);
-
+  const logout = useCallback(async () => {
+    popupAttempt.current?.abort();
+    try {
+      const signedOut = await endSession(session);
+      if (signedOut) void disconnect();
+      window.location.reload();
+    } catch {
+      toast.error(document.documentElement.lang === "zh" ? "退出失败，请重试" : "Could not sign out. Please retry.");
+    }
+  }, [disconnect, endSession, session]);
   const state = useMemo(
     () => ({
+      readerSession,
       authUser: authUser ?? null,
       isRegistering,
       signInWithGithub,
       setIsRegistering,
-      setToken,
-      isLogin: !!token,
+      acceptSession,
+      isLogin,
       isPendingAuthUser,
       refetchAuthUser,
       logout,
     }),
     [
+      readerSession,
       authUser,
       isRegistering,
       signInWithGithub,
       setIsRegistering,
-      setToken,
-      token,
+      acceptSession,
+      isLogin,
       isPendingAuthUser,
       refetchAuthUser,
       logout,
-    ]
+    ],
   );
 
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
