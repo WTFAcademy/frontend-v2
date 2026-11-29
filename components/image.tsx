@@ -11,7 +11,7 @@ interface ImageProps extends NextImageProps {
 const Image: React.FC<ImageProps> = ({ src, alt, fallbackSrc, ...props }) => {
   const [imgSrc, setImgSrc] = useState(src);
   const [isLoading, setIsLoading] = useState(true);
-  const { theme } = useTheme();
+  const { resolvedTheme: theme } = useTheme();
   const placeholderImage =
     theme === "dark" ? "/images/fallback-dark.png" : "/images/fallback.png";
 
@@ -21,9 +21,7 @@ const Image: React.FC<ImageProps> = ({ src, alt, fallbackSrc, ...props }) => {
 
   const handleError = () => {
     setImgSrc(
-      fallbackSrc || theme === "dark"
-        ? "/images/fallback-dark.png"
-        : "/images/fallback.png"
+      fallbackSrc || placeholderImage
     );
     setIsLoading(false);
   };
@@ -41,6 +39,7 @@ const Image: React.FC<ImageProps> = ({ src, alt, fallbackSrc, ...props }) => {
       placeholder="blur"
       blurDataURL={placeholderImage}
       {...props}
+      unoptimized={props.unoptimized || (typeof imgSrc === "string" && /^(https?:)?\/\//i.test(imgSrc))}
       className={`transition-opacity duration-300 ${
         isLoading ? "opacity-50" : "opacity-100"
       } ${props.className || ""}`}

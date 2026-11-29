@@ -91,7 +91,8 @@ export function useMobileReaderInteraction(): MobileReaderInteraction {
     if (typeof window === 'undefined' || isDesktop) return;
 
     const handleTouchStart = (e: TouchEvent) => {
-      if (isAtEdge) return;
+      touchState.current = null;
+      if (isAtEdge || (e.target instanceof Element && e.target.closest('a,button,input,textarea,select,[role="button"],[contenteditable],img'))) return;
 
       const viewportHeight = window.innerHeight;
       const touchY = e.touches[0].clientY;

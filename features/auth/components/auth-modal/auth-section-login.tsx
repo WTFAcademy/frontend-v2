@@ -14,7 +14,7 @@ import { STEP } from ".";
 import {
   getNonceApi,
   loginWithEthereumApi,
-  TLoginWithGithubResponse,
+  BrowserSession,
 } from "../../api/use-auth-api";
 import useSiwe from "../../hooks/use-siwe";
 import { useMutation } from "@tanstack/react-query";
@@ -30,7 +30,7 @@ type AuthSectionLoginProps = {
 export const AuthSectionLogin = (props: AuthSectionLoginProps) => {
   const t = useDictionary();
   const { updateStep, close } = props;
-  const { signInWithGithub, setToken, isRegistering } = useAuth();
+  const { signInWithGithub, acceptSession, isRegistering } = useAuth();
   const { isConnected, address } = useAppKitAccount();
   const { disconnect } = useDisconnect();
   const { open } = useAppKit();
@@ -57,8 +57,8 @@ export const AuthSectionLogin = (props: AuthSectionLoginProps) => {
         throw new Error(nonceResponse.msg);
       }
     },
-    onSuccess: (res: any) => {
-      setToken(res.data.token);
+    onSuccess: (res: TResponse<BrowserSession>) => {
+      acceptSession(res.data.session);
       close();
       window.location.reload();
     },
@@ -66,7 +66,7 @@ export const AuthSectionLogin = (props: AuthSectionLoginProps) => {
       if (error.message === "This wallet is not linked to any user") {
         updateStep(STEP.Register);
       } else {
-        toast.error("Login failed");
+        toast.error(t.login.Login_failed);
       }
     },
   });
@@ -75,9 +75,8 @@ export const AuthSectionLogin = (props: AuthSectionLoginProps) => {
     mutationFn: async () => {
       return await signInWithGithub();
     },
-    onSuccess: (res: TResponse<TLoginWithGithubResponse>) => {
-      console.log("loginWithGithub", res);
-      setToken(res.data.token);
+    onSuccess: (res: TResponse<BrowserSession>) => {
+      acceptSession(res.data.session);
       close();
       window.location.reload();
     },
@@ -100,12 +99,6 @@ export const AuthSectionLogin = (props: AuthSectionLoginProps) => {
       loginWithEthereum();
     }
   }, [isConnected, isRegistering, loginWithEthereum]);
-
-  useEffect(() => {
-    if (isRegistering) {
-      updateStep(STEP.Register);
-    }
-  }, [isRegistering]);
 
   return (
     <div className="flex flex-col items-center gap-6 p-8">

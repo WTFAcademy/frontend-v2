@@ -5,10 +5,11 @@ import { createAppKit } from '@reown/appkit/react'
 import { mainnet, base, sepolia } from '@reown/appkit/networks'
 import React, { type ReactNode } from 'react'
 import { cookieToInitialState, WagmiProvider as WagmiProviderBase, type Config } from 'wagmi'
+import {walletStoreCookie} from '../wallet-cookie'
 import { projectId, wagmiAdapter } from '../constants/wagmi'
 
 // Set up queryClient
-const queryClient = new QueryClient({
+const makeQueryClient = () => new QueryClient({
   defaultOptions: {
     queries: {
       retry: false, // 禁用自动重试
@@ -21,11 +22,12 @@ if (!projectId) {
 }
 
 // Set up metadata
+const siteOrigin = typeof window === "undefined" ? "https://www.wtf.academy" : window.location.origin;
 const metadata = {
-  name: 'appkit-example',
-  description: 'AppKit Example',
-  url: 'https://appkitexampleapp.com', // origin must match your domain & subdomain
-  icons: ['https://avatars.githubusercontent.com/u/179229932']
+  name: 'WTF Academy',
+  description: 'WTF Academy',
+  url: siteOrigin,
+  icons: [siteOrigin + "/svgs/logo.svg"]
 }
 
 createAppKit({
@@ -45,8 +47,16 @@ createAppKit({
   }
 })
 
-function WagmiProvider({ children, cookies }: { children: ReactNode; cookies: string | null }) {
-  const initialState = cookieToInitialState(wagmiAdapter.wagmiConfig as Config, cookies)
+function WagmiProvider({ children, walletStore }: { children: ReactNode; walletStore: string | null }) {
+  const [queryClient] = React.useState(makeQueryClient);
+  const initialState = React.useMemo(()=>{
+    if(!walletStore) return undefined;
+    try {
+      return cookieToInitialState(wagmiAdapter.wagmiConfig as Config, walletStoreCookie+"="+walletStore);
+    } catch {
+      return undefined;
+    }
+  },[walletStore]);
 
   return (
     <WagmiProviderBase config={wagmiAdapter.wagmiConfig as Config} initialState={initialState}>

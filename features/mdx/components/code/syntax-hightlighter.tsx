@@ -10,7 +10,7 @@ export interface SyntaxHighlighterProps {
 
 const SyntaxHighlighter = memo<SyntaxHighlighterProps>(
   ({ children, language }) => {
-    const { theme } = useTheme();
+    const { resolvedTheme: theme } = useTheme();
     const { data, isLoading } = useHighlight(children.trim(), language, theme === 'dark');
 
     return (
