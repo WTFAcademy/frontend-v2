@@ -7,7 +7,8 @@ const countLines = (str: string): number => {
 };
 
 const useCode = (raw: any) => {
-    if (!raw) return;
+    if (typeof raw === "string") return { content: raw, lang: FALLBACK_LANG, isSingleLine: !raw.includes("\n") };
+    if (!raw?.props) return;
 
     const { children, className } = raw.props;
 

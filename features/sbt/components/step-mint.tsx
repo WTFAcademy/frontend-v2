@@ -7,14 +7,16 @@ import { claimAtom, courseIdAtom, donationAmountAtom } from "../atoms";
 import { useAtom, useAtomValue } from "jotai";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { useAccount } from "wagmi";
+import { useAccount, usePublicClient } from "wagmi";
 import { useWriteContract, useReadContract } from "wagmi";
-import { formatEther, parseEther } from "viem";
+import { formatEther } from "viem";
 import MinterABI from "../constants/abi/WTFSBT1155Minter";
 import { getSbtMintSign } from "../api/sbt";
-import { useState, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useDictionary } from "@/features/lang";
-import { SBT_CHAIN } from "../constants/nft";
+import { completeMint } from "../mint-transaction";
+import { donationWei, mintConfirmed } from "../mint-amount";
+import { SBT_ADDRESS, SBT_CHAIN } from "../constants/nft";
 
 const StepMint = ({
   active,
@@ -29,70 +31,116 @@ const StepMint = ({
   const [errorMessage, setErrorMessage] = useState<string>();
   const { address } = useAccount();
   const [isChecked, setIsChecked] = useState(false);
-  const { writeContract, isPending } = useWriteContract({
-    mutation: {
-      onSuccess: (data) => {
-        console.log(data);
-        setIsFinish(true);
-      },
-      onError: (error) => {
-        console.log(error);
-        setErrorMessage(ErrorMap(String(error.message)));
-      },
-    },
-  });
-
-  const { data: nonce } = useReadContract({
-    address: "0x2BBE57dA6DFE615B9cE86B2BD149A953af7385d2",
+  const { writeContractAsync } = useWriteContract();
+  const client = usePublicClient({ chainId: SBT_CHAIN.id });
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const current = useRef(false);
+  const generation = useRef(0);
+  useEffect(() => {
+    current.current = true;
+    generation.current++;
+    return () => {
+      current.current = false;
+    };
+  }, [address, courseId]);
+  const {
+    data: nonce,
+    isError: nonceFailed,
+    refetch: retryNonce,
+  } = useReadContract({
+    address: SBT_ADDRESS,
     abi: MinterABI,
     functionName: "nonces",
     args: [address],
     chainId: SBT_CHAIN.id,
+    query: { enabled: !!address },
   });
-
-  useEffect(() => {
-    if(donationAmount > 0) {
-      setIsChecked(true);
-    }
-  }, [donationAmount]);
-
   const mint = async () => {
-    if (!courseId) {
-      setErrorMessage(t.sbt.claim_error.course_id_error);
+    if (
+      lock.current ||
+      !active ||
+      !client ||
+      !courseId ||
+      !address ||
+      nonce == null
+    )
       return;
-    }
-
-    const mintInfoRes = await getSbtMintSign(courseId, Number(nonce));
-
-    const mintInfo = mintInfoRes.data;
-    const mintPrice = Number(formatEther(mintInfo.mint_price.toString()));
-
-    if (mintPrice > 0 && (donationAmount < mintPrice || !isChecked)) {
-      setErrorMessage(
-        t.sbt.claim_error.donation_too_low.replace(
-          "{amount}",
-          String(mintPrice)
-        )
+    const version = generation.current;
+    const stillCurrent = () =>
+      current.current && generation.current === version;
+    lock.current = true;
+    setBusy(true);
+    setErrorMessage(undefined);
+    const key = [
+      "sbt-mint",
+      SBT_CHAIN.id,
+      address.toLowerCase(),
+      courseId,
+    ].join(":");
+    try {
+      const paid = await completeMint(
+        key,
+        sessionStorage,
+        async () => {
+          const value = donationWei(isChecked, donationAmount);
+          const n = Number(nonce);
+          if (!Number.isSafeInteger(n) || n < 0)
+            throw new Error("Invalid nonce");
+          const quote = await getSbtMintSign(courseId, n);
+          if (quote.code !== 0 || !quote.data) throw new Error(quote.msg);
+          const info = quote.data;
+          if (
+            info.address?.toLowerCase() !== address.toLowerCase() ||
+            info.chain_id !== SBT_CHAIN.id ||
+            info.nonce !== n ||
+            !Number.isSafeInteger(info.token_id) ||
+            info.deadline <= Date.now() / 1000
+          )
+            throw new Error("Invalid mint quote");
+          const price = BigInt(info.mint_price);
+          if (value < price) {
+            setErrorMessage(
+              (isChecked ? t.sbt.claim_error.donation_too_low : t.sbt.claim_error.payment_consent_required).replace(
+                "{amount}",
+                formatEther(price),
+              ),
+            );
+            return;
+          }
+          if (!stillCurrent()) return;
+          const hash = await writeContractAsync({
+            account: address,
+            address: SBT_ADDRESS,
+            abi: MinterABI,
+            functionName: "mint",
+            args: [address, info.token_id, price, info.deadline, info.sign],
+            value,
+            chainId: SBT_CHAIN.id,
+          });
+          return { hash, value: value.toString() };
+        },
+        async (hash) => {
+          let replacement: string | undefined;
+          const receipt = await client.waitForTransactionReceipt({
+            hash,
+            onReplaced: ({ reason }) => {
+              replacement = reason;
+            },
+          });
+          return mintConfirmed(receipt.status, replacement);
+        },
       );
-      return;
+      if (!stillCurrent() || paid === undefined) return;
+      setDonationAmount(formatEther(paid));
+      setIsFinish(true);
+    } catch (error) {
+      if (stillCurrent())
+        setErrorMessage(ErrorMap(error instanceof Error ? error.message : ""));
+    } finally {
+      setBusy(false);
+      lock.current = false;
     }
-    
-    console.log("chainId", SBT_CHAIN.id);
-
-    writeContract({
-      address: "0x2BBE57dA6DFE615B9cE86B2BD149A953af7385d2",
-      abi: MinterABI,
-      functionName: "mint",
-      args: [
-        address,
-        mintInfo.token_id,
-        mintInfo.mint_price,
-        mintInfo.deadline,
-        mintInfo.sign,
-      ],
-      value: parseEther(donationAmount.toString()),
-      chainId: SBT_CHAIN.id,
-    });
   };
 
   const ErrorMap = (message: string) => {
@@ -143,9 +191,9 @@ const StepMint = ({
       <Button
         className="rounded-full"
         onClick={() => mint()}
-        disabled={isPending}
+        disabled={busy || nonce == null || !address}
       >
-        {isPending ? t.sbt.minting : t.sbt.mint}
+        {busy ? t.sbt.minting : t.sbt.mint}
       </Button>
     );
   };
@@ -161,13 +209,22 @@ const StepMint = ({
               active && !isFinish && "bg-wtf-brand-1",
               !active &&
                 !isFinish &&
-                "bg-wtf-function-brandBg text-wtf-function-link"
+                "bg-wtf-function-brandBg text-wtf-function-link",
             )}
           >
             3
           </span>
           <div className="flex flex-col">
             <span>{t.sbt.get_nft_title}</span>
+            {active && nonceFailed && (
+              <button
+                type="button"
+                onClick={() => void retryNonce()}
+                className="text-sm underline"
+              >
+                {t.sbt.claim_error.default} ↻
+              </button>
+            )}
             {errorMessage && (
               <span className="text-xs text-wtf-function-error">
                 {errorMessage}
@@ -184,8 +241,9 @@ const StepMint = ({
               <Checkbox
                 className="mt-1"
                 checked={isChecked}
+                disabled={busy}
                 onCheckedChange={(checked) => {
-                  setIsChecked(checked as boolean);
+                  setIsChecked(checked === true);
                 }}
               />
               <div className="flex flex-col">
@@ -201,13 +259,14 @@ const StepMint = ({
           <div className="flex items-center gap-x-3">
             <Input
               placeholder="0.00"
-              step={0.001}
+              step="any"
+              min="0"
+              disabled={busy}
               type="number"
               className="w-[100px]"
               value={donationAmount}
               onChange={(e) => {
-                const value = Number(e.target.value);
-                setDonationAmount(value);
+                setDonationAmount(e.target.value);
               }}
             />
             <span>{t.sbt.donation.unit}</span>

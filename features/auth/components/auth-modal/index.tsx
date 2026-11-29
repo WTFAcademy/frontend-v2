@@ -1,5 +1,6 @@
 "use client";
 
+import { useDictionary } from "@/features/lang";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,6 +16,7 @@ import {
   DrawerContent,
   DrawerFooter,
 } from "@/components/ui/drawer";
+import useAuth from "../../hooks/use-auth";
 import { useState } from "react";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { useAppKitState } from "@reown/appkit/react";
@@ -34,9 +36,11 @@ export const AuthModal = ({
   open,
   onOpenChange,
 }: TAuthModalProps) => {
+  const t = useDictionary();
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const { open: appKitOpen } = useAppKitState();
-  const [step, setStep] = useState<STEP>(STEP.Login);
+  const { isRegistering } = useAuth();
+  const [step, setStep] = useState<STEP>(isRegistering ? STEP.Register : STEP.Login);
 
   const isCloseOnOverlayClick = appKitOpen || step !== STEP.Login;
 
@@ -82,7 +86,7 @@ export const AuthModal = ({
                 className="text-wtf-content-3 text-base"
                 onClick={close}
               >
-                Cancel
+                {t.login.Cancel}
               </Button>
             </DrawerClose>
           </DrawerFooter>
