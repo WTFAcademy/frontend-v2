@@ -10,7 +10,7 @@ import { useMutation } from "@tanstack/react-query";
 import {
   bindWalletApi,
   getNonceApi,
-  TLoginWithGithubResponse,
+  BrowserSession,
 } from "../../api/use-auth-api";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { AnimatePresence, motion } from "framer-motion";
@@ -35,7 +35,7 @@ const StepSignInWithGitHub = ({
   setError: (error: string | undefined) => void;
 }) => {
   const t = useDictionary();
-  const { authUser, isLogin, isPendingAuthUser, signInWithGithub, setIsRegistering, setToken } = useAuth();
+  const { authUser, isLogin, isPendingAuthUser, signInWithGithub, setIsRegistering, acceptSession } = useAuth();
   const isFinished = Boolean(authUser);
   const checkingSession = isLogin && isPendingAuthUser;
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -53,9 +53,9 @@ const StepSignInWithGitHub = ({
       }
       return res;
     },
-    onSuccess: (res: TResponse<TLoginWithGithubResponse>) => {
+    onSuccess: (res: TResponse<BrowserSession>) => {
       setIsRegistering(true);
-      setToken(res.data.token);
+      acceptSession(res.data.session);
     },
     onError: (error: unknown) => {
       setError(authErrorText(error, t.login.Login_failed));

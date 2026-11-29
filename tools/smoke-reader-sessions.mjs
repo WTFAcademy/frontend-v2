@@ -33,7 +33,7 @@ try {
     markers.map(async (name) => {
       const cookie =
         "NEXT_LOCALE=en" +
-        (name === "fixture-guest" ? "" : "; wtf_token=" + name);
+        (name === "fixture-guest" ? "" : "; __Host-wtf_session=" + name);
       const response = await fetch("http://127.0.0.1:4398/zh/course/qa/intro", {
         headers: { cookie },
       });

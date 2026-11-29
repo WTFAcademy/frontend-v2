@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useMemo, useState, useCallback } from "react";
-import { useCookieState } from "ahooks";
-import { loginWithGithubApi } from "../api/use-auth-api";
+import request, { type TResponse } from "@/lib/request";
+import { toast } from "sonner";
+import { loginWithGithubApi, type BrowserSession } from "../api/use-auth-api";
 import { githubPopup } from "../github-popup";
 import { isAxiosError } from "axios";
-import { LOCAL_STORAGE_TOKEN_KEY } from "../constants";
+
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getUserApi } from "../api/use-user-api";
@@ -14,7 +15,7 @@ import { useDisconnect } from "@reown/appkit/react";
 
 type TProps = {
   children: React.ReactNode;
-  initiallySignedIn: boolean;
+  initialSession: string;
 };
 
 type TAuthContext = {
@@ -24,8 +25,8 @@ type TAuthContext = {
   isRegistering: boolean;
   setIsRegistering: (register: boolean) => void;
   authUser: TAuthUser | null;
-  signInWithGithub: () => Promise<any>;
-  setToken: (value?: string) => void;
+  signInWithGithub: () => Promise<TResponse<BrowserSession>>;
+  acceptSession: (session: string) => void;
   refetchAuthUser: () => void;
   logout: () => void;
 };
@@ -34,40 +35,59 @@ export const AuthContext = React.createContext<TAuthContext>(
   {} as TAuthContext,
 );
 
-export const AuthProvider = ({ children, initiallySignedIn }: TProps) => {
+export const AuthProvider = ({ children, initialSession }: TProps) => {
   const [isRegistering, setIsRegistering] = useState(false);
-  const [token, writeToken] = useCookieState(LOCAL_STORAGE_TOKEN_KEY, {
-    defaultValue: undefined,
-    sameSite: "strict",
-    secure:
-      typeof window !== "undefined" && window.location.protocol === "https:",
-  });
   const { disconnect } = useDisconnect();
   const cache = useQueryClient();
   const [mounted, setMounted] = useState(false);
-  const [sessionId, setSessionId] = useState("initial");
+  const [session, setSession] = useState(initialSession);
   const popupAttempt = React.useRef<AbortController>();
   React.useEffect(() => {
     setMounted(true);
-    return () => popupAttempt.current?.abort();
+    const sync = (event: StorageEvent) => {
+      if (event.key === "academy.session.changed") window.location.reload();
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      popupAttempt.current?.abort();
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", restore);
+    };
   }, []);
-  const setToken = useCallback(
-    (value?: string) => {
-      cache.clear();
-      writeToken(value);
-      setSessionId(crypto.randomUUID());
-    },
-    [cache, writeToken],
-  );
-  const isLogin = mounted ? !!token : initiallySignedIn;
-  const readerSession = isLogin ? sessionId : "guest";
+  const acceptSession = useCallback((value: string) => {
+    document.documentElement.dataset.academySession = value;
+    cache.clear();
+    setSession(value);
+    try { localStorage.setItem("academy.session.changed", crypto.randomUUID()); } catch { /* Storage may be disabled. */ }
+  }, [cache]);
+  const endSession = useCallback(async (id: string) => {
+    await request.post("/session/logout", null, { headers: { "X-Academy-Session": id } });
+    // A different tab may have signed in while our logout response was in flight.
+    // Read the resulting cookie jar before clearing client state or disconnecting a wallet.
+    let current = "";
+    try {
+      const result = await request.get<TResponse<BrowserSession>>("/session/current");
+      current = result.data.data.session;
+    } catch (error) {
+      // During frontend-first rollout the previous adapter has no current-session endpoint.
+      if (!isAxiosError(error) || error.response?.status !== 404 || id.startsWith("s2.")) throw error;
+    }
+    if (document.documentElement.dataset.academySession === id) acceptSession(current);
+    return !current && !document.documentElement.dataset.academySession;
+  }, [acceptSession]);
+  const isLogin = Boolean(session);
+  const readerSession = session || "guest";
   const {
     data: authUser,
     isPending: isPendingAuthUser,
     refetch: refetchAuthUser,
   } = useQuery({
     queryKey: ["authUser", readerSession],
-    enabled: mounted && !!token,
+    enabled: mounted && isLogin,
     queryFn: async ({ signal }) => {
       try {
         const result = await getUserApi(signal);
@@ -77,7 +97,7 @@ export const AuthProvider = ({ children, initiallySignedIn }: TProps) => {
           /not logged in|token (?:is )?(?:expired|malformed|invalid)|invalid token|unauthorized/i.test(
             result.msg,
           );
-        if (invalid && !signal.aborted) setToken(undefined);
+        if (invalid && !signal.aborted) await endSession(session);
         throw new Error(result.msg);
       } catch (error) {
         if (
@@ -85,7 +105,7 @@ export const AuthProvider = ({ children, initiallySignedIn }: TProps) => {
           isAxiosError(error) &&
           error.response?.status === 401
         )
-          setToken(undefined);
+          await endSession(session);
         throw error;
       }
     },
@@ -97,19 +117,23 @@ export const AuthProvider = ({ children, initiallySignedIn }: TProps) => {
     try {
       const code = await githubPopup(attempt.signal);
       const result = await loginWithGithubApi(code, attempt.signal);
-      if (attempt.signal.aborted || result.code !== 0 || !result.data?.token)
+      if (attempt.signal.aborted || result.code !== 0 || !result.data?.session)
         throw new Error(result.msg || "GitHub sign-in failed");
       return result;
     } finally {
       if (popupAttempt.current === attempt) popupAttempt.current = undefined;
     }
   }, []);
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
     popupAttempt.current?.abort();
-    setToken(undefined);
-    void disconnect();
-    window.location.reload();
-  }, [disconnect, setToken]);
+    try {
+      const signedOut = await endSession(session);
+      if (signedOut) void disconnect();
+      window.location.reload();
+    } catch {
+      toast.error(document.documentElement.lang === "zh" ? "退出失败，请重试" : "Could not sign out. Please retry.");
+    }
+  }, [disconnect, endSession, session]);
   const state = useMemo(
     () => ({
       readerSession,
@@ -117,7 +141,7 @@ export const AuthProvider = ({ children, initiallySignedIn }: TProps) => {
       isRegistering,
       signInWithGithub,
       setIsRegistering,
-      setToken,
+      acceptSession,
       isLogin,
       isPendingAuthUser,
       refetchAuthUser,
@@ -129,7 +153,7 @@ export const AuthProvider = ({ children, initiallySignedIn }: TProps) => {
       isRegistering,
       signInWithGithub,
       setIsRegistering,
-      setToken,
+      acceptSession,
       isLogin,
       isPendingAuthUser,
       refetchAuthUser,
