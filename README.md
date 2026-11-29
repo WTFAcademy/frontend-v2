@@ -61,6 +61,6 @@ pnpm dev
 - 状态管理库 `jotai` [文档](https://jotai.org/)
 ### Browser sessions
 
-Deploy the browser adapter in WTFAcademy/WTF-Academy-Backend#54 before this frontend. Set `NEXT_PUBLIC_API_URL` to the corresponding Academy API (including `/v1`) at build time and include the exact reader origin in that API's `Cors.AllowOrigins`. Configure the GitHub OAuth callback and wallet domain for the same site. The reader rewrites `/api/academy/*` to the adapter. Keep this path and signed-in HTML out of shared caches. Anonymous course resources continue to use the public API.
+On a fresh installation, deploy the browser adapter in WTFAcademy/WTF-Academy-Backend#54 before this frontend. When upgrading a running HttpOnly installation, deploy this reader first: it understands both the original credential cookie and the per-login cookies issued by the updated adapter. Set `NEXT_PUBLIC_API_URL` to the corresponding Academy API (including `/v1`) at build time and include the exact reader origin in that API's `Cors.AllowOrigins`. Configure the GitHub OAuth callback and wallet domain for the same site. The reader rewrites `/api/academy/*` to the adapter. Keep this path and signed-in HTML out of shared caches. Anonymous course resources continue to use the public API.
 
-Existing browser users sign in once after the rollout. CLI and agent clients continue using the original Bearer endpoints. Roll back the frontend first so existing web deployments can continue to use the adapter.
+Existing browser users sign in once after the rollout. CLI and agent clients continue using the original Bearer endpoints. During a rollback from per-login cookies, keep a reader that supports both formats while switching the adapter. Users with only the newer credential may need to sign in again.

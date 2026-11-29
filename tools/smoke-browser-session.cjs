@@ -52,9 +52,9 @@ async function sign(page, wallet, path) {
     for (const { wallet, id } of wallets) {
       const login = await sign(page, wallet, "login/wallet");
       assert.deepEqual(Object.keys(login), ["session"]);
-      const cookie = (await ctx.cookies()).find(c => c.name === cookieName);
+      const cookie = (await ctx.cookies()).find(c => c.name === "__Host-wtf_credential_" + login.session);
       assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite === "Lax");
-      assert.ok(!(await page.evaluate(() => document.cookie)).includes(cookieName));
+      assert.ok(!(await page.evaluate(() => document.cookie)).includes("__Host-wtf_"));
       assert.ok(!JSON.stringify(login).includes(cookie.value));
       assert.equal((await api(page, "user/profile")).id, id);
       if (session) assert.equal((await api(page, "session/logout", {}, { "X-Academy-Session": session })).status, 409);
@@ -63,8 +63,34 @@ async function sign(page, wallet, path) {
       assert.ok(!html.includes(cookie.value));
       assert.equal(await page.locator("html").getAttribute("data-academy-session"), session);
     }
+    // Hold A's completed logout response outside Chromium's cookie jar. route.fetch()
+    // shares cookies with the browser and could apply Set-Cookie before release.
+    const other = await ctx.newPage();
+    await other.goto(site + "/en/settings", { waitUntil: "domcontentloaded" });
+    const a = await sign(page, wallets[0].wallet, "login/wallet");
+    let received, release;
+    const ready = new Promise(resolve => { received = resolve; });
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route("**/api/academy/session/logout", async route => {
+      const req = route.request();
+      const headers = await req.allHeaders();
+      delete headers["content-length"];
+      const reply = await fetch(req.url(), { method: "POST", headers, body: "{}" });
+      received(reply.status);
+      await gate;
+      await route.fulfill({ status: reply.status, headers: Object.fromEntries(reply.headers) });
+    }, { times: 1 });
+    const delayed = api(page, "session/logout", {}, { "X-Academy-Session": a.session });
+    try {
+      assert.equal(await ready, 204);
+      session = (await sign(other, wallets[1].wallet, "login/wallet")).session;
+    } finally { release(); }
+    assert.equal((await delayed).status, 204);
+    assert.equal((await api(page, "user/profile")).id, wallets[1].id, "late A logout must preserve B");
+    await other.reload({ waitUntil: "domcontentloaded" });
+    assert.equal(await other.locator("html").getAttribute("data-academy-session"), session);
     assert.equal((await api(page, "session/logout", {}, { "X-Academy-Session": session })).status, 204);
-    assert.ok(!(await ctx.cookies()).some(c => c.name === cookieName));
+    assert.ok(!(await ctx.cookies()).some(c => c.name === cookieName || c.name.startsWith("__Host-wtf_credential_")));
     assert.equal((await api(page, "user/profile")).status, 401);
     console.log("PASS HttpOnly wallet sign-in, bind, account switch, SSR, stale logout, logout and guest");
   } finally { await browser.close(); }

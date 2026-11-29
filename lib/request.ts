@@ -1,4 +1,4 @@
-import { SESSION_COOKIE } from "@/features/auth/constants";
+import { readerCredential } from "@/features/auth/constants";
 import axios from "axios";
 
 export type TResponse<T> = { data: T; code: number; msg: string };
@@ -23,7 +23,7 @@ request.interceptors.request.use((config) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { cookies, headers } = require("next/headers");
     locale = headers().get("x-current-lang") || cookies().get("NEXT_LOCALE")?.value;
-    const token = cookies().get(SESSION_COOKIE)?.value;
+    const token = readerCredential(cookies())?.token;
     if (token && !publicRead) config.headers.Authorization = "Bearer " + token;
     config.maxRedirects = 0;
   }

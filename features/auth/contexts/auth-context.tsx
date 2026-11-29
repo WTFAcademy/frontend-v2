@@ -66,7 +66,18 @@ export const AuthProvider = ({ children, initialSession }: TProps) => {
   }, [cache]);
   const endSession = useCallback(async (id: string) => {
     await request.post("/session/logout", null, { headers: { "X-Academy-Session": id } });
-    if (document.documentElement.dataset.academySession === id) acceptSession("");
+    // A different tab may have signed in while our logout response was in flight.
+    // Read the resulting cookie jar before clearing client state or disconnecting a wallet.
+    let current = "";
+    try {
+      const result = await request.get<TResponse<BrowserSession>>("/session/current");
+      current = result.data.data.session;
+    } catch (error) {
+      // During frontend-first rollout the previous adapter has no current-session endpoint.
+      if (!isAxiosError(error) || error.response?.status !== 404 || id.startsWith("s2.")) throw error;
+    }
+    if (document.documentElement.dataset.academySession === id) acceptSession(current);
+    return !current && !document.documentElement.dataset.academySession;
   }, [acceptSession]);
   const isLogin = Boolean(session);
   const readerSession = session || "guest";
@@ -116,8 +127,8 @@ export const AuthProvider = ({ children, initialSession }: TProps) => {
   const logout = useCallback(async () => {
     popupAttempt.current?.abort();
     try {
-      await endSession(session);
-      void disconnect();
+      const signedOut = await endSession(session);
+      if (signedOut) void disconnect();
       window.location.reload();
     } catch {
       toast.error(document.documentElement.lang === "zh" ? "退出失败，请重试" : "Could not sign out. Please retry.");
