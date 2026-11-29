@@ -162,6 +162,7 @@
             "invalid_signature": "错误的签名",
             "user_denied": "拒绝交易",
             "default": "领取错误，请重试",
+            "payment_consent_required": "本课程铸造证书至少需要 {amount} ETH。请勾选付款选项并确认金额后继续。",
             "donation_too_low": "捐赠金额低于 {amount} ETH",
             "course_id_error": "课程ID错误"
         },

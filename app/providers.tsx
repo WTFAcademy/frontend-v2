@@ -8,9 +8,11 @@ import { Provider as JotaiProvider } from "jotai";
 const Providers = ({
   children,
   walletStore,
+  initialSession,
 }: {
   children: React.ReactNode;
   walletStore: string | null;
+  initialSession: string;
 }) => {
   return (
     <JotaiProvider>
@@ -21,7 +23,7 @@ const Providers = ({
         disableTransitionOnChange
       >
         <WagmiProvider walletStore={walletStore}>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider initialSession={initialSession}>{children}</AuthProvider>
         </WagmiProvider>
       </ThemeProvider>
     </JotaiProvider>

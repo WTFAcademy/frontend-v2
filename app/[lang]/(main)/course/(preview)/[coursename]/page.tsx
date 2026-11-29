@@ -7,13 +7,13 @@ import { Metadata } from "next";
 import { getCourseDetailByPath } from "@/features/course/api/use-courses-api";
 
 import { cookies } from "next/headers";
-import { LOCAL_STORAGE_TOKEN_KEY } from "@/features/auth/constants";
+import { readerCredential } from "@/features/auth/constants";
 import {
   publicCourse,
   publicOutline,
 } from "@/features/course/api/public-outline.server";
 const apiBase = process.env.NEXT_PUBLIC_API_URL!;
-const signedIn = () => !!cookies().get(LOCAL_STORAGE_TOKEN_KEY)?.value;
+const signedIn = () => !!readerCredential(cookies());
 const loadCourse = cache(async (path: string, lang: string) => {
   if (!signedIn()) return publicCourse(apiBase, path, lang);
   const result = await getCourseDetailByPath(path, lang);

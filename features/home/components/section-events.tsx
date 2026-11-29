@@ -27,7 +27,6 @@ const SectionEvents = async () => {
       <SectionHeader
         title={t.index.Events}
         description={t.index.The_purpose_of_learning_is_to_create_together}
-        moreUrl="/events"
       />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 4xl:grid-cols-4 border-wtf-border-divider border-x-[0.5px]">

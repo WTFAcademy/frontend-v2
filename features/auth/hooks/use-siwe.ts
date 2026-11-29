@@ -24,13 +24,8 @@ const useSiwe = () => {
             message: message.prepareMessage(),
         });
 
-        const { data } = await message.verify({
-            signature,
-            nonce: nonce,
-        });
-
         return {
-            data: data as TAuthLoginWithEthereumBody['message'],
+            data: message as TAuthLoginWithEthereumBody['message'],
             signature,
         };
     }

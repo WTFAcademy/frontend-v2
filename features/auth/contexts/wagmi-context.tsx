@@ -22,11 +22,12 @@ if (!projectId) {
 }
 
 // Set up metadata
+const siteOrigin = typeof window === "undefined" ? "https://www.wtf.academy" : window.location.origin;
 const metadata = {
-  name: 'appkit-example',
-  description: 'AppKit Example',
-  url: 'https://appkitexampleapp.com', // origin must match your domain & subdomain
-  icons: ['https://avatars.githubusercontent.com/u/179229932']
+  name: 'WTF Academy',
+  description: 'WTF Academy',
+  url: siteOrigin,
+  icons: [siteOrigin + "/svgs/logo.svg"]
 }
 
 createAppKit({
