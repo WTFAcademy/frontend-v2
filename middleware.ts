@@ -29,6 +29,7 @@ export function middleware(request: NextRequest) {
     headers.set("x-current-lang", locale);
     
     const response = NextResponse.next({ request: { headers } });
+    if (request.cookies.has("wtf_token")) response.cookies.delete("wtf_token");
     response.cookies.set('NEXT_LOCALE', locale, { 
       path: '/',
       maxAge: 60 * 60 * 24 * 365,

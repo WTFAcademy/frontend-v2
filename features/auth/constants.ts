@@ -1,2 +1,1 @@
-
-export const LOCAL_STORAGE_TOKEN_KEY = 'wtf_token';
+export const SESSION_COOKIE = "__Host-wtf_session";

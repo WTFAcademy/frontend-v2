@@ -1,35 +1,34 @@
-import { LOCAL_STORAGE_TOKEN_KEY } from "@/features/auth/constants";
+import { SESSION_COOKIE } from "@/features/auth/constants";
 import axios from "axios";
 
 export type TResponse<T> = { data: T; code: number; msg: string };
 export type TListResponse<T> = TResponse<{ list: T }>;
-export const request = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL,
-});
+export const request = axios.create({ baseURL: process.env.NEXT_PUBLIC_API_URL });
 
 request.interceptors.request.use((config) => {
-  let locale: string | undefined, token: string | undefined;
+  const url = config.url || "";
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/)|\\/i.test(url)) throw Error("Expected an Academy API path");
+  const path = url.split("?")[0].replace(/^\//, "");
+  const publicRead = config.method === "get" && /^(courses|category|stats(?:\/contributors)?)$/.test(path);
+  const readerGet = config.method === "get" && path.startsWith("course/");
+  let locale: string | undefined;
   if (typeof window !== "undefined") {
-    const cookie = (name: string) =>
-      document.cookie
-        .split(/;\s*/)
-        .find((row) => row.startsWith(name + "="))
-        ?.slice(name.length + 1);
-    const routeLang = window.location.pathname.split("/")[1];
-    locale = ["zh", "en"].includes(routeLang)
-      ? routeLang
-      : cookie("NEXT_LOCALE");
-    token = cookie(LOCAL_STORAGE_TOKEN_KEY);
+    locale = window.location.pathname.split("/")[1];
+    const member = !!document.documentElement.dataset.academySession;
+    if (!publicRead && !(readerGet && !member)) {
+      config.baseURL = "/api/academy";
+      config.headers.set("X-Academy-Browser", "1");
+    }
   } else {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { cookies, headers } = require("next/headers");
-    locale =
-      headers().get("x-current-lang") || cookies().get("NEXT_LOCALE")?.value;
-    token = cookies().get(LOCAL_STORAGE_TOKEN_KEY)?.value;
+    locale = headers().get("x-current-lang") || cookies().get("NEXT_LOCALE")?.value;
+    const token = cookies().get(SESSION_COOKIE)?.value;
+    if (token && !publicRead) config.headers.Authorization = "Bearer " + token;
+    config.maxRedirects = 0;
   }
-  if (!config.headers.get("Language") && locale)
+  if (!config.headers.has("Language") && (locale === "en" || locale === "zh"))
     config.headers.set("Language", locale);
-  config.headers.Authorization = token ? `Bearer ${token}` : undefined;
   return config;
 });
 export default request;

@@ -17,14 +17,14 @@ if (
   try {
     const ctx = await browser.newContext();
     await ctx.addCookies([
-      { name: "wtf_token", value: token, url: site.origin },
+      { name: "__Host-wtf_session", httpOnly: true, secure: true, value: token, url: site.origin },
     ]);
-    await ctx.route(site.origin + "/v1/**", async (r) => {
+    await ctx.route(site.origin + "/api/academy/**", async (r) => {
       const u = new URL(r.request().url());
       const response = await r.fetch({
-        url: api.origin + u.pathname + u.search,
+        url: api.origin + u.pathname.replace("/api/academy/", "/v1/browser/") + u.search,
       });
-      if (u.pathname.startsWith("/v1/admin/")) {
+      if (u.pathname.startsWith("/api/academy/admin/")) {
         const data = await response.json();
         if (data.code !== 0)
           console.error(r.request().method(), u.pathname, data.code, data.msg);

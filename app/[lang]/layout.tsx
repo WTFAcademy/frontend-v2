@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Inter, Roboto, Roboto_Mono } from "next/font/google";
 import "@/styles/globals.css";
 import Providers from "../providers";
+import { createHash } from "node:crypto";
+import { SESSION_COOKIE } from "@/features/auth/constants";
 import { cookies, headers } from "next/headers";
 import { walletStoreCookie, walletStoreJSON } from "@/features/auth/wallet-cookie";
 import { Toaster } from "@/components/ui/sonner";
@@ -39,15 +41,17 @@ export default async function RootLayout({
 }>) {
   const walletPair = headers().get("cookie")?.split(/;\s*/).find(pair=>pair.startsWith(walletStoreCookie+"="));
   const walletStore = walletStoreJSON(walletPair?.slice(walletStoreCookie.length+1));
+  const token = cookies().get(SESSION_COOKIE)?.value;
+  const session = token ? createHash("sha256").update(token).digest("hex").slice(0, 32) : "";
   const dictionary = await getDictionary(lang);
 
   return (
-    <html lang={lang} suppressHydrationWarning>
+    <html data-academy-session={session || undefined} lang={lang} suppressHydrationWarning>
       <body
         className={`${inter.variable} ${roboto.variable} ${roboto_mono.variable} antialiased min-h-screen w-full`}
       >
         <DictionaryProvider dictionary={dictionary}>
-          <Providers initiallySignedIn={!!cookies().get("wtf_token")?.value} walletStore={walletStore}>
+          <Providers initialSession={session} walletStore={walletStore}>
             {children}
             <Toaster richColors />
           </Providers>
