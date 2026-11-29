@@ -59,3 +59,10 @@ test("a second click and a receipt retry reuse a single wallet submission", asyn
   assert.equal(sends, 1);
   assert.equal(records.size, 0);
 });
+
+test("legacy JSON int64 prices keep their digits without a source-aware JSON.parse", () => {
+  const raw = '{"code":0,"data":{"nonce":2,"mint_price":9223372036854775807}}';
+  assert.deepEqual(parseMintQuote(raw), {code:0,data:{nonce:2,mint_price:"9223372036854775807"}});
+  assert.equal(parseMintQuote('{"mint_price":"42"}').mint_price, "42");
+  for (const value of ["-1","1e2","0.5","null"]) assert.throws(() => parseMintQuote('{"mint_price":'+value+'}'));
+});
