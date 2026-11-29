@@ -38,9 +38,9 @@ const PersonalPage = () => {
   const [openPopover, setOpenPopover] = useState(false);
 
   const onSubmit = async (data: any) => {
-    console.log(data);
     try {
-      await updateUser(data);
+      const result = await updateUser(data);
+      if (result.code !== 0) throw new Error(result.msg);
       refetchAuthUser();
       toast.success(t.settings.Settings_updated_successfully);
     } catch (error) {
@@ -51,10 +51,11 @@ const PersonalPage = () => {
 
   const unbind = async () => {
     try {
-      await unbindWallet({
+      const result = await unbindWallet({
         address: authUser?.wallet_address || "",
         provider: authUser?.wallet_provider || "",
       });
+      if (result.code !== 0) throw new Error(result.msg);
       refetchAuthUser();
       toast.success(t.settings.Wallet_unbound_successfully);
     } catch (error) {
@@ -68,7 +69,7 @@ const PersonalPage = () => {
       nickname: authUser?.nickname || "",
       bio: authUser?.bio || "",
     });
-  }, [authUser]);
+  }, [authUser, form]);
 
   return (
     <>
@@ -119,7 +120,7 @@ const PersonalPage = () => {
                   <div className="flex flex-col">
                     <h4 className="text-bold text-base font-semibold">ETH</h4>
                     <span className="text-wtf-content-3 text-sm">
-                      {formatAddress(authUser?.wallet_address || "")}
+                      {authUser?.wallet_address ? formatAddress(authUser.wallet_address) : "—"}
                     </span>
                   </div>
                 </div>

@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { Inter, Roboto, Roboto_Mono } from "next/font/google";
 import "@/styles/globals.css";
 import Providers from "../providers";
-import { headers } from "next/headers";
+import { createHash } from "node:crypto";
+import { readerCredential } from "@/features/auth/constants";
+import { cookies, headers } from "next/headers";
+import { walletStoreCookie, walletStoreJSON } from "@/features/auth/wallet-cookie";
 import { Toaster } from "@/components/ui/sonner";
 import { getDictionary } from "./dictionaries";
 import DictionaryProvider from "@/features/lang";
@@ -36,16 +39,19 @@ export default async function RootLayout({
   children: React.ReactNode;
   params: { lang: string };
 }>) {
-  const cookies = headers().get("cookie");
+  const walletPair = headers().get("cookie")?.split(/;\s*/).find(pair=>pair.startsWith(walletStoreCookie+"="));
+  const walletStore = walletStoreJSON(walletPair?.slice(walletStoreCookie.length+1));
+  const credential = readerCredential(cookies());
+  const session = credential?.session ?? (credential ? createHash("sha256").update(credential.token).digest("hex").slice(0, 32) : "");
   const dictionary = await getDictionary(lang);
 
   return (
-    <html lang={lang}>
+    <html data-academy-session={session || undefined} lang={lang} suppressHydrationWarning>
       <body
         className={`${inter.variable} ${roboto.variable} ${roboto_mono.variable} antialiased min-h-screen w-full`}
       >
         <DictionaryProvider dictionary={dictionary}>
-          <Providers cookies={cookies}>
+          <Providers initialSession={session} walletStore={walletStore}>
             {children}
             <Toaster richColors />
           </Providers>
