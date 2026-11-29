@@ -17,9 +17,9 @@ const capture = process.env.CAPTURE_DIR;
         reducedMotion: "reduce",
       });
       await ctx.addCookies([
-        { name: "wtf_token", value: "visual-fixture", url: site },
+        { name: "__Host-wtf_session", httpOnly: true, secure: true, value: "visual-fixture", domain: new URL(site).hostname, path: "/" },
       ]);
-      await ctx.route("**/v1/user/profile", (r) =>
+      await ctx.route("**/api/academy/user/profile", (r) =>
         r.fulfill({
           json: {
             code: 0,
@@ -33,7 +33,7 @@ const capture = process.env.CAPTURE_DIR;
           },
         })
       );
-      await ctx.route("**/v1/user/courses", (r) =>
+      await ctx.route("**/api/academy/user/courses", (r) =>
         r.fulfill({
           json: {
             code: 0,
@@ -53,7 +53,7 @@ const capture = process.env.CAPTURE_DIR;
           },
         })
       );
-      await ctx.route("**/v1/course/solidity101/chapters", (r) =>
+      await ctx.route("**/api/academy/course/solidity101/chapters", (r) =>
         r.fulfill({
           json: {
             code: 0,
@@ -66,7 +66,7 @@ const capture = process.env.CAPTURE_DIR;
           },
         })
       );
-      await ctx.route("**/v1/user/workspace/revisions", (r) =>
+      await ctx.route("**/api/academy/user/workspace/revisions", (r) =>
         r.fulfill({
           json: {
             code: 0,

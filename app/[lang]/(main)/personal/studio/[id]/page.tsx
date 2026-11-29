@@ -18,10 +18,13 @@ import { openAuthModal } from "@/features/auth/atoms/auth";
 import {
   detail,
   getPackage,
+  reviewRevision,
   savePackage,
   statusName,
   submit,
 } from "@/features/workspace/api";
+
+import { quizExample, quizGuide } from "@/features/quiz/authoring";
 
 type Files = Record<string, Uint8Array>;
 const firstFile = "chapters/intro/zh.md";
@@ -138,6 +141,20 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source.data]);
   const isPackage = !!files["course.yaml"];
+  const quizPath =
+    selected.slice(0, selected.lastIndexOf("/") + 1) + "quiz.yaml";
+  const chapterLang = selected.split("/").pop()!.replace(/\.md$/, "");
+  const quizText = files[quizPath] ? strFromU8(files[quizPath]) : "";
+  const [copied, setCopied] = useState(false);
+  function changeQuiz(value: string) {
+    setFiles((old) => {
+      const next = { ...old };
+      if (value.trim()) next[quizPath] = strToU8(value);
+      else delete next[quizPath];
+      return next;
+    });
+    mark(true);
+  }
   const pendingSource = !!row?.editable && !isPackage;
   function packed() {
     const data = { ...files };
@@ -158,11 +175,10 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
           path: slug,
           detail: {
             zh: { title: title.trim() },
-            ...(en ? { en: { title: title.trim() } } : {}),
           },
         })
       );
-      const initial = en ? "chapters/intro/en.md" : firstFile;
+      const initial = firstFile;
       data[initial] = strToU8(
         "---\ntitle: " +
           JSON.stringify(title.trim()) +
@@ -190,12 +206,46 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
       return { id: Number(current) };
     },
     onSuccess: async (result) => {
-      await cache.invalidateQueries({ queryKey: ["workspace", uid] });
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["workspace", uid] }),
+        cache.invalidateQueries({ queryKey: ["workspace-detail", uid, id] }),
+      ]);
       mark(false);
       router.replace(`/${lang}/personal/studio/${result.id}`);
     },
     onError: (e) => setProblem(errorText(e)),
   });
+  const review = useMutation({
+    mutationFn: async (decision: "approve" | "revert") => {
+      if (!row) throw Error(t("版本不可用", "Revision unavailable"));
+      return reviewRevision(row, decision);
+    },
+    onSuccess: (result) => {
+      if (result.status === "reverted" && !row?.mine) {
+        router.replace(`/${lang}/personal?tab=review`);
+      }
+    },
+    onError: (e) => setProblem(errorText(e)),
+    onSettled: () =>
+      Promise.all([
+        cache.invalidateQueries({ queryKey: ["workspace", uid] }),
+        cache.invalidateQueries({ queryKey: ["workspace-detail", uid, id] }),
+      ]),
+  });
+  function confirmReview(decision: "approve" | "revert") {
+    if (!row || review.isPending) return;
+    const question =
+      decision === "approve"
+        ? t("确认发布这个版本？", "Publish this revision?")
+        : t(
+            "确认撤回这个版本，恢复发布前的课程内容？",
+            "Roll back this revision and restore the previous course content?"
+          );
+    if (window.confirm(question)) {
+      setProblem("");
+      review.mutate(decision);
+    }
+  }
   async function importFile(file?: File) {
     if (!file) return;
     try {
@@ -229,7 +279,10 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
   }
   return (
     <div className="ws">
-      <Link className="ws-back" href={`/${lang}/personal?tab=create`}>
+      <Link
+        className="ws-back"
+        href={`/${lang}/personal?tab=${row?.reviewable || row?.revertible ? "review" : "create"}`}
+      >
         <ArrowLeft size={16} />
         {t("返回个人中心", "Back to workspace")}
       </Link>
@@ -309,7 +362,9 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
                 </label>
               )}
               <label>
-                Markdown
+                {isPackage
+                  ? "Markdown"
+                  : t("Markdown", "Markdown · Chinese source (zh.md)")}
                 <textarea
                   rows={13}
                   value={text}
@@ -393,6 +448,65 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
                   }}
                 />
               </div>
+              <details
+                className="my-5 rounded-lg border border-wtf-border-outline p-4"
+                key={quizPath}
+              >
+                <summary className="cursor-pointer font-semibold">
+                  {t("章节测验", "Chapter quiz")}
+                  {quizText ? " · quiz.yaml" : ""}
+                </summary>
+                <p className="my-3 text-sm">
+                  {t(
+                    "粘贴题目 YAML，或复制含本章正文的出题指令给 Agent。保存草稿时会校验题目。",
+                    "Paste question YAML, or copy the instructions and chapter for your agent. Saving validates the questions."
+                  )}
+                </p>
+                <label htmlFor="chapter-quiz-yaml">quiz.yaml</label>
+                <textarea
+                  id="chapter-quiz-yaml"
+                  rows={10}
+                  spellCheck={false}
+                  value={quizText}
+                  placeholder={quizExample(chapterLang)}
+                  onChange={(e) => changeQuiz(e.target.value)}
+                />
+                <div className="ws-studio-actions">
+                  <a
+                    className="ws-tool"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={`/${lang}/quiz-guide`}
+                  >
+                    {t("格式与示例", "Format and example")} ↗
+                  </a>
+                  <button
+                    className="ws-tool"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(
+                          quizGuide(chapterLang) +
+                            "\n## Chapter Markdown\n\n" +
+                            text
+                        );
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 2000);
+                      } catch {
+                        setProblem(
+                          t(
+                            "无法复制，请打开格式与示例。",
+                            "Copy failed. Open the format and example."
+                          )
+                        );
+                      }
+                    }}
+                  >
+                    {copied
+                      ? t("已复制", "Copied")
+                      : t("复制 Agent 出题指令", "Copy agent instructions")}
+                  </button>
+                </div>
+              </details>
               <div className="ws-studio-actions">
                 <button
                   disabled={action.isPending || (!dirty && !isNew)}
@@ -430,6 +544,28 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
                   {body.title} · {language}
                 </h3>
                 <pre>{body.content}</pre>
+                {!!ch.quizzes?.[language]?.choices?.length && (
+                  <details>
+                    <summary>
+                      {t("章节测验", "Chapter quiz")} ·{" "}
+                      {ch.quizzes[language].choices?.length}
+                    </summary>
+                    <ol>
+                      {ch.quizzes[language].choices?.map((item, index) => (
+                        <li key={index}>
+                          <strong>{item.title}</strong>
+                          <p>
+                            {t("答案", "Answer")} ·{" "}
+                            {item.meta.answer.join(", ")}
+                          </p>
+                          {item.meta.explanation && (
+                            <p>{item.meta.explanation}</p>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
               </article>
             ))
           ) || (
@@ -440,6 +576,46 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
               )}
             </p>
           )}
+          {!!q.data?.preview_images?.length && (
+            <div className="space-y-3">
+              <h3>{t("投稿配图", "Submission images")}</h3>
+              {q.data.preview_images.map((url, i) => (
+                // Signed private previews must go directly to the material server.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={url}
+                  src={url}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="max-h-80 max-w-full object-contain"
+                  alt={t("投稿配图", "Submission image") + " " + (i + 1)}
+                />
+              ))}
+              <button className="ws-tool" onClick={() => q.refetch()}>
+                {t("刷新配图", "Refresh images")}
+              </button>
+            </div>
+          )}
+          <div className="ws-studio-actions">
+            {row?.reviewable && row.status === "pending" && (
+              <button
+                className="ws-cta"
+                disabled={review.isPending}
+                onClick={() => confirmReview("approve")}
+              >
+                {t("批准发布", "Approve publication")}
+              </button>
+            )}
+            {row?.revertible && row.status === "approved" && (
+              <button
+                className="ws-tool"
+                disabled={review.isPending}
+                onClick={() => confirmReview("revert")}
+              >
+                {t("撤回发布", "Roll back publication")}
+              </button>
+            )}
+          </div>
         </section>
       )}
       {problem && <p role="alert">{problem}</p>}
