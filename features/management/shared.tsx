@@ -39,6 +39,9 @@ export type Course = Entry & {
 };
 export type Chapter = Entry & { keywords: string; study_time: number };
 
+export const stagedEdit = Symbol("staged edit");
+export const unchanged = Symbol("unchanged");
+
 type Management = {
   user: TAuthUser;
   lang: string;
@@ -77,13 +80,22 @@ export function ManagementProvider({
     next?: () => void,
     leavingPage = false
   ) {
-    if (lock.current) return;
+    if (lock.current) {
+      setNotice(t("正在处理上一项操作，请稍候。", "Another operation is in progress. Please wait."));
+      return;
+    }
     lock.current = true;
     setBusy(true);
     setProblem("");
-    setNotice("");
+    setNotice(t("处理中…", "Working…"));
     try {
-      await work();
+      const result = await work();
+      if (result === stagedEdit || result === unchanged) {
+        setNotice(result === stagedEdit
+          ? t("已载入表单，保存后生效。", "Loaded into the form. Save to apply.")
+          : t("没有需要保存的改动。", "No changes to save."));
+        return;
+      }
       await cache.invalidateQueries({
         queryKey: ["management", user.id],
         refetchType: leavingPage ? "none" : "active",
@@ -91,6 +103,7 @@ export function ManagementProvider({
       next?.();
       setNotice(t("操作成功", "Changes saved"));
     } catch (e) {
+      setNotice("");
       setProblem(
         isAxiosError(e)
           ? e.response?.data?.msg || e.message

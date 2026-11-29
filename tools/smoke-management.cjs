@@ -61,7 +61,13 @@ if (
     await field("章节正文").waitFor();
     await field("路径").fill("intro");
     await field("标题").fill("第一章");
-    await field("章节正文").fill("# Markdown");
+    await field("导入 Markdown 文件").setInputFiles({
+      name: "chapter.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# Markdown"),
+    });
+    await p.getByRole("status").filter({ hasText: "已载入表单，保存后生效。" }).waitFor();
+    assert.equal(await field("章节正文").inputValue(), "# Markdown");
     await btn("保存").click();
     await p.waitForURL(/chapter=\d+$/);
     await field("排序").fill("3");
@@ -70,6 +76,8 @@ if (
     await p.reload({ waitUntil: "domcontentloaded" });
     await field("章节正文").waitFor();
     assert.equal(await field("排序").inputValue(), "3");
+    await btn("保存").click();
+    await p.getByRole("status").filter({ hasText: "没有需要保存的改动。" }).waitFor();
     await p.getByText("zh · 0", { exact: true }).click();
     await btn("添加题目").click();
     await p.getByLabel("题目 1", { exact: true }).fill("答案是什么？");
@@ -90,7 +98,33 @@ if (
     await p
       .getByRole("heading", { name: "迁移验收完成", exact: true })
       .waitFor();
+    function waitForUserPage(page, search) {
+      return p.waitForResponse((response) => {
+        const u = new URL(response.url());
+        return u.pathname.endsWith("/admin/users") &&
+          u.searchParams.get("page") === String(page) &&
+          u.searchParams.get("search") === search;
+      }).then(async (response) => (await response.json()).data);
+    }
+    const firstRequest = waitForUserPage(1, "");
     await p.getByRole("link", { name: "用户与角色" }).click();
+    const first = await firstRequest;
+    assert.equal(first.list.length, Math.min(25, first.total));
+    if (first.total > 25) {
+      const nextRequest = waitForUserPage(2, "");
+      await btn("→").click();
+      const next = await nextRequest;
+      assert.equal(next.total, first.total);
+      assert.equal(next.list.length, Math.min(25, first.total - 25));
+      const ids = new Set(first.list.map((user) => user.id));
+      assert.ok(next.list.every((user) => !ids.has(user.id)));
+      await p.getByText(next.list[0].username, { exact: true }).waitFor();
+    }
+    const filteredRequest = waitForUserPage(1, "fixture-learner");
+    await field("搜索用户").fill("fixture-learner");
+    const usersPage = await filteredRequest;
+    assert.equal(usersPage.total, 1);
+    assert.equal(usersPage.list.length, 1);
     const learner = p.locator(".row").filter({ hasText: "fixture-learner" });
     await learner.getByText("编辑", { exact: true }).click();
     assert.deepEqual(

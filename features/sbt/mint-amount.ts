@@ -1,3 +1,4 @@
+import { isLosslessNumber, parse } from "lossless-json";
 import { parseEther } from "viem";
 
 export function donationWei(enabled: boolean, input: string) {
@@ -7,29 +8,23 @@ export function donationWei(enabled: boolean, input: string) {
   return parseEther(input);
 }
 
-// The Go API emits a JSON int64. Preserve its original decimal representation.
+// The Go API sends an int64 JSON number. Preserve its digits even in browsers
+// without the optional JSON.parse reviver source context.
 export function parseMintQuote(raw: string) {
-  return JSON.parse(
-    raw,
-    (key: string, value: unknown, context?: { source?: string }) => {
-      if (key !== "mint_price") return value;
-      if (context?.source && /^\d+$/.test(context.source))
-        return context.source;
-      if (typeof value === "string" && /^\d+$/.test(value)) return value;
-      if (
-        typeof value === "number" &&
-        Number.isSafeInteger(value) &&
-        value >= 0
-      )
-        return String(value);
-      throw new Error("Invalid mint price");
-    },
-  );
+  return parse(raw, (key, value) => {
+    if (key === "mint_price") {
+      const price = isLosslessNumber(value) ? value.value : value;
+      if (typeof price !== "string" || !/^\d+$/.test(price))
+        throw new Error("Invalid mint price");
+      return price;
+    }
+    return isLosslessNumber(value) ? Number(value.value) : value;
+  });
 }
 
 export function mintConfirmed(
   status: "success" | "reverted",
-  replacement?: string,
+  replacement?: string
 ) {
   return status === "success" && (!replacement || replacement === "repriced");
 }

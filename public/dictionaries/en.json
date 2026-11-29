@@ -161,6 +161,7 @@
             "invalid_signature": "Invalid signature",
             "user_denied": "Transaction denied",
             "default": "Claim error, please try again",
+            "payment_consent_required": "Minting this certificate costs at least {amount} ETH. Select the payment option and confirm the amount to continue.",
             "donation_too_low": "Donation amount is less than {amount} ETH",
             "course_id_error": "Invalid course ID"
         },

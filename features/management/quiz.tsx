@@ -1,5 +1,6 @@
+import { isEqual } from "lodash-es";
 import { useState } from "react";
-import { adminRequest, Load, useAdmin, useManagement } from "./shared";
+import { adminRequest, Load, unchanged, useAdmin, useManagement } from "./shared";
 type Choice = {
   title: string;
   meta: { type: string; score: number; answer: string[]; explanation?: string };
@@ -50,7 +51,8 @@ function QuizLanguage({
   editable: boolean;
 }) {
   const { t, busy, run } = useManagement(),
-    [choices, setChoices] = useState(initial);
+    [choices, setChoices] = useState(initial),
+    [saved, setSaved] = useState(initial);
   function change(i: number, c: Choice) {
     setChoices(choices.map((entry, n) => (n === i ? c : entry)));
   }
@@ -63,6 +65,7 @@ function QuizLanguage({
         onSubmit={(e) => {
           e.preventDefault();
           void run(async () => {
+            if (isEqual(choices, saved)) return unchanged;
             for (const c of choices) {
               if (
                 !c.meta.answer?.length ||
@@ -101,6 +104,7 @@ function QuizLanguage({
               }
             }
             await adminRequest(path, "POST", { details: [{ lang, choices }] });
+            setSaved(choices);
           });
         }}
       >

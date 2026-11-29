@@ -1,5 +1,11 @@
-import { useState } from "react";
-import { adminRequest, Load, useAdmin, useManagement } from "./shared";
+import { useEffect, useState } from "react";
+import {
+  adminRequest,
+  Load,
+  unchanged,
+  useAdmin,
+  useManagement,
+} from "./shared";
 type Account = {
   id: number;
   username: string;
@@ -11,17 +17,32 @@ type Account = {
 type Role = { id: number; name: string };
 export function Users() {
   const { user, t, can, busy, run } = useManagement(),
-    q = useAdmin<{ list: Account[] }>("users", "user.list"),
     roles = useAdmin<{ list: Role[] }>("roles", "role.list");
-  const [filter, setFilter] = useState(""),
-    [page, setPage] = useState(0);
+  const [filter, setFilter] = useState("");
+  const [{ page, search }, setQuery] = useState({ page: 1, search: "" });
+  useEffect(() => {
+    if (filter.trim() === search) return;
+    const timer = setTimeout(
+      () => setQuery({ page: 1, search: filter.trim() }),
+      250
+    );
+    return () => clearTimeout(timer);
+  }, [filter, search]);
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: "25",
+    search,
+  });
+  const q = useAdmin<{ list: Account[]; total: number }>(
+    "users?" + params,
+    "user.list"
+  );
+  const pages = Math.max(1, Math.ceil((q.data?.total || 0) / 25));
+  useEffect(() => {
+    if (q.data && page > pages) setQuery({ page: pages, search });
+  }, [q.data, page, pages, search]);
   const allowed =
     roles.data?.list?.filter((r) => r.id > user.role_id && r.id > 1) || [];
-  if (!q.data) return <Load query={q} />;
-  const rows = q.data.list.filter((r) =>
-    (r.username + " " + r.nickname).toLowerCase().includes(filter.toLowerCase())
-  );
-  const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 25) - 1));
   return (
     <section>
       <h2>{t("用户与角色", "Users and roles")}</h2>
@@ -92,11 +113,11 @@ export function Users() {
           value={filter}
           onChange={(e) => {
             setFilter(e.target.value);
-            setPage(0);
           }}
         />
       </label>
-      {rows.slice(current * 25, current * 25 + 25).map((r) => (
+      {!q.data && <Load query={q} />}
+      {q.data?.list.map((r) => (
         <div className="row" key={r.id}>
           <div>
             <strong>{r.username}</strong>
@@ -120,6 +141,13 @@ export function Users() {
                       };
                       if (fields.has("role"))
                         body.role_id = Number(fields.get("role"));
+                      if (
+                        body.activated === r.activated &&
+                        (!fields.has("role") || body.role_id === r.role_id)
+                      ) {
+                        void run(async () => unchanged);
+                        return;
+                      }
                       if (
                         confirm(t("确认更新此账户？", "Update this account?"))
                       )
@@ -178,15 +206,18 @@ export function Users() {
         </div>
       ))}
       <div className="actions">
-        <button disabled={!current} onClick={() => setPage(current - 1)}>
+        <button
+          disabled={page === 1 || !q.data}
+          onClick={() => setQuery({ page: page - 1, search })}
+        >
           ←
         </button>
         <span>
-          {current + 1} / {Math.max(1, Math.ceil(rows.length / 25))}
+          {page} / {q.data ? pages : "…"}
         </span>
         <button
-          disabled={(current + 1) * 25 >= rows.length}
-          onClick={() => setPage(current + 1)}
+          disabled={!q.data || page >= pages}
+          onClick={() => setQuery({ page: page + 1, search })}
         >
           →
         </button>

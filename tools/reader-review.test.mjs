@@ -5,7 +5,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import raw from "rehype-raw";
 import sanitize from "rehype-sanitize";
-import { markdownSchema } from "../features/mdx/schema.ts";
+import remarkGfm from "remark-gfm";
+import {
+  footnoteOptions,
+  markdownUrlTransform,
+  markdownSchema,
+} from "../features/mdx/schema.ts";
 import { normalizeMathDelimiters } from "../features/mdx/utils.ts";
 import {
   donationWei,
@@ -22,7 +27,7 @@ test("unchecked donation always sends zero, checked ETH is exact to a wei", () =
     assert.throws(() => donationWei(true, s));
   assert.equal(
     parseMintQuote('{"mint_price":10000000000000001}').mint_price,
-    "10000000000000001",
+    "10000000000000001"
   );
 });
 test("a reverted, cancelled or differently replaced mint cannot report success", () => {
@@ -30,7 +35,7 @@ test("a reverted, cancelled or differently replaced mint cannot report success",
     for (const r of [undefined, "repriced", "cancelled", "replaced"])
       assert.equal(
         mintConfirmed(status, r),
-        status === "success" && (!r || r === "repriced"),
+        status === "success" && (!r || r === "repriced")
       );
 });
 test("Markdown retains safe markup, code and math without embedded frames", () => {
@@ -38,8 +43,8 @@ test("Markdown retains safe markup, code and math without embedded frames", () =
     React.createElement(
       Markdown,
       { rehypePlugins: [raw, [sanitize, markdownSchema]] },
-      '<details><summary>More</summary>Text</details>\n\n<iframe title="embedded"></iframe>\n\n```solidity\ncontract C {}\n```',
-    ),
+      '<details><summary>More</summary>Text</details>\n\n<iframe title="embedded"></iframe>\n\n```solidity\ncontract C {}\n```'
+    )
   );
   assert.match(html, /<details>/);
   assert.match(html, /language-solidity/);
@@ -52,7 +57,7 @@ test("Markdown retains safe markup, code and math without embedded frames", () =
   ])
     assert.equal(
       normalizeMathDelimiters(region + "\n\\(outside\\)"),
-      region + "\n$outside$",
+      region + "\n$outside$"
     );
 });
 test("each OAuth attempt binds its own callback and releases timers and listeners", async () => {
@@ -99,7 +104,7 @@ test("each OAuth attempt binds its own callback and releases timers and listener
     assert.ok(state);
     assert.equal(
       currentURL.searchParams.get("redirect_uri"),
-      origin + "/redirect",
+      origin + "/redirect"
     );
     const callback = listeners.get("message"),
       data = { type: "github-oauth", code: "fixture", state };
@@ -148,11 +153,11 @@ test("a second click and a receipt retry reuse a single wallet submission", asyn
     () =>
       new Promise((_, reject) => {
         fail = reject;
-      }),
+      })
   );
   assert.equal(
     await completeMint("test", storage, send, async () => true),
-    undefined,
+    undefined
   );
   assert.equal(sends, 1);
   fail(new Error("offline"));
@@ -161,9 +166,44 @@ test("a second click and a receipt retry reuse a single wallet submission", asyn
     "test",
     storage,
     send,
-    async (hash) => hash === "fixture-hash",
+    async (hash) => hash === "fixture-hash"
   );
   assert.equal(value, 42n);
   assert.equal(sends, 1);
   assert.equal(records.size, 0);
+});
+
+test("legacy JSON int64 prices keep their digits without a source-aware JSON.parse", () => {
+  const raw = '{"code":0,"data":{"nonce":2,"mint_price":9223372036854775807}}';
+  assert.deepEqual(parseMintQuote(raw), {
+    code: 0,
+    data: { nonce: 2, mint_price: "9223372036854775807" },
+  });
+  assert.equal(parseMintQuote('{"mint_price":"42"}').mint_price, "42");
+  for (const value of ["-1", "1e2", "0.5", "null"])
+    assert.throws(() => parseMintQuote('{"mint_price":' + value + "}"));
+});
+
+test("sanitized GFM footnotes navigate to the note and both references", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      Markdown,
+      {
+        remarkPlugins: [remarkGfm],
+        remarkRehypeOptions: footnoteOptions,
+        rehypePlugins: [raw, [sanitize, markdownSchema]],
+        urlTransform: markdownUrlTransform,
+      },
+      'One[^1] twice[^1].\n\n[^1]: Footnote.\n\n<span id="example">HTML</span>'
+    )
+  );
+  const targets = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  const links = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(links.length, 4);
+  for (const id of [
+    ...links,
+    ...[...html.matchAll(/aria-describedby="([^"]+)"/g)].map((m) => m[1]),
+  ])
+    assert.ok(targets.has(id), id);
+  assert.ok(targets.has("user-content-example"));
 });

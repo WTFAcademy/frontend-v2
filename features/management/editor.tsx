@@ -3,6 +3,8 @@ import { useRouter } from "next/navigation";
 import {
   adminRequest,
   href,
+  stagedEdit,
+  unchanged,
   useManagement,
   type Course,
   type Chapter,
@@ -59,6 +61,7 @@ function TranslationFields({
                     if (file.size > 1024 * 1024)
                       throw Error(t("文件超过 1 MiB", "File exceeds 1 MiB"));
                     setBody(await file.text());
+                    return stagedEdit;
                   });
               }}
             />
@@ -97,6 +100,7 @@ function TranslationFields({
                     );
                   setBody(d.content || "");
                   setName(d.title);
+                  return stagedEdit;
                 })
               }
             >
@@ -132,6 +136,7 @@ function TranslationFields({
                         data
                       );
                       setCover(result.url);
+                      return stagedEdit;
                     });
                 }}
               />
@@ -233,7 +238,7 @@ export function ContentEditor({
               throw Error(t("请输入有效路径", "Enter a valid path segment"));
             }
             if (details.length) payload.details = details;
-            if (!Object.keys(payload).length) return;
+            if (!Object.keys(payload).length) return unchanged;
             const base = chapter ? `course/${courseId}/chapter` : "course";
             const result = await adminRequest<Course | Chapter>(
               original ? base + "/" + original.id : base,

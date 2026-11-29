@@ -101,7 +101,7 @@ const StepMint = ({
           const price = BigInt(info.mint_price);
           if (value < price) {
             setErrorMessage(
-              t.sbt.claim_error.donation_too_low.replace(
+              (isChecked ? t.sbt.claim_error.donation_too_low : t.sbt.claim_error.payment_consent_required).replace(
                 "{amount}",
                 formatEther(price),
               ),

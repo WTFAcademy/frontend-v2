@@ -7,7 +7,7 @@ import rehypeSanitize from "rehype-sanitize";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import { markdownSchema } from "../schema";
+import { footnoteOptions, markdownSchema, markdownUrlTransform } from "../schema";
 import { normalizeMathDelimiters } from "../utils";
 import { PhotoProvider, PhotoView } from "react-photo-view";
 import Image from "../../../components/image";
@@ -64,6 +64,8 @@ function Markdown({
     <article className={cn(mode === "normal" ? "wtf-mdx" : "wtf-quiz-mdx")}>
       <ReactMarkdown
         rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSchema], [rehypeKatex, { output: "mathml" }]]}
+        remarkRehypeOptions={footnoteOptions}
+        urlTransform={markdownUrlTransform}
         remarkPlugins={[remarkMath, remarkGfm]}
         components={components}
       >
