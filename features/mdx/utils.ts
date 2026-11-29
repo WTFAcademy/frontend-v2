@@ -1,68 +1,31 @@
-export function escapeBrackets(text: string) {
-    const pattern = /(```[\S\s]*?```|`.*?`)|\\\[([\S\s]*?[^\\])\\]|\\\((.*?)\\\)/g;
-    return text.replaceAll(pattern, (match, codeBlock, squareBracket, roundBracket) => {
-        if (codeBlock) {
-            return codeBlock;
-        } else if (squareBracket) {
-            return `$$${squareBracket}$$`;
-        } else if (roundBracket) {
-            return `$${roundBracket}$`;
-        }
-        return match;
-    });
+// Match literal regions before legacy math delimiters, retaining the author's
+// Markdown exactly inside code and existing math.
+const linePrefix = String.raw`^(?: {0,3}>[ \t]?)* {0,3}`;
+const endOfInput = "(?![\\s\\S])";
+function fence(marker: string, group: string) {
+  const opener = linePrefix + `(?<${group}>${marker}{3,})[^\\n]*\\n`;
+  const closer = linePrefix + `\\k<${group}>${marker}*[\\t ]*(?=\\r?$)`;
+  return opener + `[\\s\\S]*?(?:${closer}|${endOfInput})`;
 }
+const regions = new RegExp(
+  [
+    fence("~", "tilde"),
+    fence("\x60", "backtick"),
+    String.raw`^(?: {4}|\t)[^\n]*`,
+    String.raw`<pre\b[^>]*>[\s\S]*?(?:<\/pre>|(?![\s\S]))`,
+    "(?<ticks>`+)[\\s\\S]*?\\k<ticks>(?!`)",
+    String.raw`\$\$[\s\S]*?\$\$|\$[^\n$]+\$`,
+    String.raw`(?<!\\)\\\[(?<display>[\s\S]*?)\\\]`,
+    String.raw`(?<!\\)\\\((?<inline>[^\n]*?)\\\)`,
+  ].join("|"),
+  "gim",
+);
 
-export function escapeMhchem(text: string) {
-    return text.replaceAll('$\\ce{', '$\\\\ce{').replaceAll('$\\pu{', '$\\\\pu{');
-}
-
-export function fixMarkdownBold(text: string): string {
-    let count = 0;
-    let count2 = 0;
-    let result = '';
-    let inCodeBlock = false;
-    let inInlineCode = false;
-
-    for (let i = 0; i < text.length; i++) {
-        const char = text[i];
-
-        if (text.slice(i, i + 3) === '```') {
-            inCodeBlock = !inCodeBlock;
-            result += '```';
-            i += 2;
-            continue;
-        }
-        if (char === '`') {
-            inInlineCode = !inInlineCode;
-            result += '`';
-            continue;
-        }
-
-        if (char === '*' && !inInlineCode && !inCodeBlock) {
-            count++;
-            if (count === 2) {
-                count2++;
-            }
-            if (count > 2) {
-                result += char;
-                continue;
-            }
-            if (count === 2 && count2 % 2 === 0) {
-                const prevChar = i > 0 ? text[i - 2] : '';
-                const isPrevCharSymbol = /[\p{P}\p{S}]/u.test(prevChar);
-
-                if (i + 1 < text.length && text[i + 1] !== ' ' && isPrevCharSymbol) {
-                    result += '* ';
-                } else {
-                    result += '*';
-                }
-            } else {
-                result += '*';
-            }
-        } else {
-            result += char;
-            count = 0;
-        }
-    }
-    return result;
+export function normalizeMathDelimiters(source: string) {
+  if (!source.includes("\\[") && !source.includes("\\(")) return source;
+  return source.replace(regions, (raw, ...args) => {
+    const { display, inline } = args[args.length - 1];
+    if (display !== undefined) return "$$" + display + "$$";
+    return inline !== undefined ? "$" + inline + "$" : raw;
+  });
 }

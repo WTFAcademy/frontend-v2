@@ -31,6 +31,8 @@ import UserAvatar from "@/features/user/components/user-avatar";
 import { shortWallet } from "@/features/user/utils/short-wallet";
 import { CascaderPanel } from "../cascader-panel";
 import CourseCascaderPanel from "@/features/course/components/course-cascader-panel";
+import { FORUM_URL } from "@/features/home/constants";
+import { usePathname } from "next/navigation";
 import Sidebar from "./sidebar";
 import AuthModal from "@/features/auth/components/auth-modal";
 import { useMobileReaderInteraction } from "@/features/course/hooks/use-mobile-reader-interaction";
@@ -82,6 +84,8 @@ const Header = () => {
   const [isMounted, setIsMounted] = useState(false);
   const { authUser, setIsRegistering, logout } = useAuth();
   const [openSheet, setOpenSheet] = useState(false);
+  const pathname = usePathname();
+  useEffect(() => setOpenSheet(false), [pathname]);
   const [openLoginModal, setOpenLoginModal] = useAtom(openAuthModal);
   const { isControlVisible } = useMobileReaderInteraction();
   const t = useDictionary();
@@ -154,7 +158,7 @@ const Header = () => {
                   </NavigationMenuContent>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
-                  <Link href="/docs" legacyBehavior passHref>
+                  <Link href={FORUM_URL} legacyBehavior passHref>
                     <NavigationMenuLink
                       className={navigationMenuTriggerStyle()}
                     >
@@ -189,12 +193,12 @@ const Header = () => {
             {authUser ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild className="outline-none">
-                  <div>
+                  <button type="button" aria-label={authUser.username}>
                     <UserAvatar
                       src={authUser.avatar}
                       fallback={authUser.username?.[0]}
                     />
-                  </div>
+                  </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   className="w-[240px]"
@@ -294,7 +298,7 @@ const Header = () => {
                   </SheetClose>
                 </div>
                 <ScrollArea className="flex-auto flex flex-col w-full">
-                  <Sidebar />
+                  <Suspense fallback={<span aria-busy="true">…</span>}><Sidebar /></Suspense>
                 </ScrollArea>
               </SheetContent>
             </Sheet>

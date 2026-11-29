@@ -2,6 +2,7 @@
 
 import { useSuspenseQuery } from "@tanstack/react-query";
 import NavItem, { NavSelectionItem, NavSwitchItem } from "../nav-item";
+import { FORUM_URL } from "@/features/home/constants";
 import { getCourseWithType } from "@/features/course/api/use-courses-api";
 import { Separator } from "../ui/separator";
 import { useTheme } from "next-themes";
@@ -12,13 +13,13 @@ import { capitalizeFirstLetter } from "@/features/course/components/course-keywo
 
 const Sidebar = () => {
   const { changeLanguage, language } = useLanguage();
-  const { setTheme, theme } = useTheme();
+  const { setTheme, resolvedTheme: theme } = useTheme();
   const t = useDictionary();
   const { logout, isLogin } = useAuth();
 
   const { data } = useSuspenseQuery({
-    queryKey: ["coursesWithType"],
-    queryFn: () => getCourseWithType(),
+    queryKey: ["coursesWithType", language],
+    queryFn: () => getCourseWithType(language),
   });
 
   const courseItems =
@@ -27,15 +28,13 @@ const Sidebar = () => {
         name: capitalizeFirstLetter(name),
         children: list.map((c) => ({
           name: c.title,
-          url: `/course/${c.path}`,
+          url: `/${language}/course/${c.path}`,
         })),
       };
     }) || [];
 
   const handleLogout = () => {
     logout();
-    // relaod
-    window.location.reload();
   };
 
   return (
@@ -54,11 +53,11 @@ const Sidebar = () => {
         ]}
         groupName={t.mobile.Project}
       />
-      <NavItem items={[]} groupName={t.mobile.Forum} url="/forum" />
+      <NavItem items={[]} groupName={t.mobile.Forum} url={FORUM_URL} />
       <NavItem
         items={[]}
         groupName={t.mobile.Personal_Center}
-        url="/personal"
+        url={`/${language}/personal`}
       />
       {/* <NavItem
         items={[]}

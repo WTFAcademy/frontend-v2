@@ -1,3 +1,4 @@
+import { parseMintQuote } from "../mint-amount";
 import request from "@/lib/request";
 
 export const getSbtMintSign = async (courseId: number, nonce: number) => {
@@ -5,5 +6,5 @@ export const getSbtMintSign = async (courseId: number, nonce: number) => {
         nonce,
         course_id: courseId,
     }
-    return request.post(`/sbt/token`, data).then((res) => res.data);
+    return request.post(`/sbt/token`, data, {transformResponse: [parseMintQuote]}).then((res) => res.data);
 }

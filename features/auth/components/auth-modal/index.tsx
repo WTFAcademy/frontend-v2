@@ -1,5 +1,6 @@
 "use client";
 
+import { useDictionary } from "@/features/lang";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,6 +36,7 @@ export const AuthModal = ({
   open,
   onOpenChange,
 }: TAuthModalProps) => {
+  const t = useDictionary();
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const { open: appKitOpen } = useAppKitState();
   const { isRegistering } = useAuth();
@@ -84,7 +86,7 @@ export const AuthModal = ({
                 className="text-wtf-content-3 text-base"
                 onClick={close}
               >
-                Cancel
+                {t.login.Cancel}
               </Button>
             </DrawerClose>
           </DrawerFooter>
