@@ -10,7 +10,7 @@ const site = process.env.PERSONAL_SITE || "http://127.0.0.1:4352";
     for (const reviewer of [true, false]) {
       const ctx = await browser.newContext();
       await ctx.addCookies([
-        { name: "__Host-wtf_session", httpOnly: true, secure: true, value: "fixture", url: site },
+        { name: "__Host-wtf_session", httpOnly: true, secure: true, value: "fixture", domain: new URL(site).hostname, path: "/" },
       ]);
       let status = "pending";
       let conflict = true;

@@ -17,7 +17,7 @@ if (
   try {
     const ctx = await browser.newContext();
     await ctx.addCookies([
-      { name: "__Host-wtf_session", httpOnly: true, secure: true, value: token, url: site.origin },
+      { name: "__Host-wtf_session", httpOnly: true, secure: true, value: token, domain: new URL(site.origin).hostname, path: "/" },
     ]);
     await ctx.route(site.origin + "/api/academy/**", async (r) => {
       const u = new URL(r.request().url());

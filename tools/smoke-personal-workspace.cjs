@@ -17,7 +17,7 @@ const capture = process.env.CAPTURE_DIR;
         reducedMotion: "reduce",
       });
       await ctx.addCookies([
-        { name: "__Host-wtf_session", httpOnly: true, secure: true, value: "visual-fixture", url: site },
+        { name: "__Host-wtf_session", httpOnly: true, secure: true, value: "visual-fixture", domain: new URL(site).hostname, path: "/" },
       ]);
       await ctx.route("**/api/academy/user/profile", (r) =>
         r.fulfill({

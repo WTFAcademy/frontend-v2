@@ -39,7 +39,7 @@ async function sign(page, wallet, path) {
     const page = await ctx.newPage();
     const wallets = [];
     for (const token of fixtures) {
-      await ctx.addCookies([{ name: cookieName, value: token, url: site, httpOnly: true, secure: true }]);
+      await ctx.addCookies([{ name: cookieName, value: token, domain: new URL(site).hostname, path: "/", httpOnly: true, secure: true }]);
       await page.goto(site + "/en/settings", { waitUntil: "domcontentloaded" });
       const user = await api(page, "user/profile");
       const wallet = privateKeyToAccount(generatePrivateKey());
