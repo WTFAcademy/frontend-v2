@@ -24,3 +24,37 @@ export const markdownUrlTransform: UrlTransform = (url, key, node) => {
   }
   return defaultUrlTransform(url);
 };
+
+// A submitted chapter keeps the author's repository-relative links. Resolve
+// them against the chapter's stored snapshot URL, as they resolve in the
+// repository; "/x" means the package root. Links outside the snapshot, and
+// chapters that do not come from a snapshot, are left untouched.
+const snapshotRoot = /^https?:\/\/[^/?#]+\/v1\/material\/\d+\/[0-9a-f]{64}\//;
+export function resolveSnapshotUrl(url: string, source?: string) {
+  const root = source && snapshotRoot.exec(source)?.[0];
+  if (
+    !root ||
+    !url ||
+    url.startsWith("#") ||
+    url.startsWith("//") ||
+    /^[a-z][a-z\d+.-]*:/i.test(url)
+  )
+    return url;
+  try {
+    const resolved = url.startsWith("/")
+      ? new URL(url.slice(1), root)
+      : new URL(url, source);
+    return resolved.href.startsWith(root) ? resolved.href : url;
+  } catch {
+    return url;
+  }
+}
+export function snapshotUrlTransform(source?: string): UrlTransform {
+  if (!source) return markdownUrlTransform;
+  return (url, key, node) => {
+    const safe = markdownUrlTransform(url, key, node);
+    return safe && (key === "src" || key === "href")
+      ? resolveSnapshotUrl(safe, source)
+      : safe;
+  };
+}

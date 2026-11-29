@@ -57,7 +57,7 @@ const CourseChapterPage = ({
             →
           </Link>
         )}
-        <Markdown>{chapter.content}</Markdown>
+        <Markdown source={chapter.content_url}>{chapter.content}</Markdown>
       </div>
       <ChapterDetailFooter
         chapters={chapters}
