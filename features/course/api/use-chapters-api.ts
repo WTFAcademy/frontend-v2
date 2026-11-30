@@ -10,7 +10,6 @@ export type TChapter = {
   owner: {
     id: number;
     bio: string;
-    email: string;
     avatar: string;
     username: string;
     nickname: string;
@@ -19,7 +18,6 @@ export type TChapter = {
   author: {
     id: number;
     bio: string;
-    email: string;
     avatar: string;
     username: string;
     nickname: string;
@@ -47,7 +45,6 @@ export type TChapterDetail = {
   owner: {
     id: number;
     bio: string;
-    email: string;
     avatar: string;
     username: string;
     nickname: string;
@@ -56,7 +53,6 @@ export type TChapterDetail = {
   author: {
     id: number;
     bio: string;
-    email: string;
     avatar: string;
     username: string;
     nickname: string;

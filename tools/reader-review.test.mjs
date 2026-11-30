@@ -10,6 +10,8 @@ import {
   footnoteOptions,
   markdownUrlTransform,
   markdownSchema,
+  resolveSnapshotUrl,
+  snapshotUrlTransform,
 } from "../features/mdx/schema.ts";
 import { normalizeMathDelimiters } from "../features/mdx/utils.ts";
 import {
@@ -206,4 +208,40 @@ test("sanitized GFM footnotes navigate to the note and both references", () => {
   ])
     assert.ok(targets.has(id), id);
   assert.ok(targets.has("user-content-example"));
+});
+
+test("submitted chapters load relative images and attachments from their snapshot", () => {
+  const root =
+    "https://cdn.academy.test/v1/material/7/" + "ab".repeat(32) + "/";
+  const source = root + "chapters/01-intro/zh.md";
+  const html = renderToStaticMarkup(
+    React.createElement(
+      Markdown,
+      {
+        remarkPlugins: [remarkGfm],
+        remarkRehypeOptions: footnoteOptions,
+        rehypePlugins: [raw, [sanitize, markdownSchema]],
+        urlTransform: snapshotUrlTransform(source),
+      },
+      "![p](img/p.png) [code](./Hello.sol) ![root](/assets/logo.png) " +
+        '<img src="img/raw.png"> [site](https://wtf.academy) [up](../../../../x.png) ' +
+        "[top](#intro) [bad](javascript:alert(1)) Note[^1]\n\n[^1]: N"
+    )
+  );
+  const urls = [...html.matchAll(/(?:src|href)="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(urls.slice(0, 7), [
+    root + "chapters/01-intro/img/p.png",
+    root + "chapters/01-intro/Hello.sol",
+    root + "assets/logo.png",
+    root + "chapters/01-intro/img/raw.png",
+    "https://wtf.academy",
+    "../../../../x.png",
+    "#intro",
+  ]);
+  assert.doesNotMatch(html, /javascript:/, "unsafe protocols are still dropped");
+  assert.ok(urls.includes("#user-content-fn-1"), "footnotes still resolve");
+  // Chapters without a snapshot (manual or legacy content) are unchanged.
+  for (const plain of [undefined, "", "https://raw.githubusercontent.com/a/b/main/zh.md"])
+    assert.equal(resolveSnapshotUrl("img/p.png", plain), "img/p.png");
+  assert.equal(snapshotUrlTransform(undefined), markdownUrlTransform);
 });

@@ -7,7 +7,7 @@ import rehypeSanitize from "rehype-sanitize";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import { footnoteOptions, markdownSchema, markdownUrlTransform } from "../schema";
+import { footnoteOptions, markdownSchema, snapshotUrlTransform } from "../schema";
 import { normalizeMathDelimiters } from "../utils";
 import { PhotoProvider, PhotoView } from "react-photo-view";
 import Image from "../../../components/image";
@@ -19,10 +19,14 @@ import { cn } from "@/lib/utils";
 function Markdown({
   children,
   mode = "normal",
+  source,
 }: {
   children: string;
   mode?: "normal" | "quiz";
+  /** The chapter's stored Markdown URL; relative links resolve against it. */
+  source?: string;
 }) {
+  const urlTransform = useMemo(() => snapshotUrlTransform(source), [source]);
   const escapedContent = useMemo(() => {
     return normalizeMathDelimiters(children || "");
   }, [children]);
@@ -37,7 +41,13 @@ function Markdown({
           {props.children}
         </a>
       ),
-      img: (props: any) => (
+      img: (props: any) =>
+        // next/image rejects relative paths and throws, taking the whole
+        // chapter down; let the browser resolve any it cannot handle.
+        typeof props.src !== "string" || !/^(?:https?:\/\/|\/(?!\/))/i.test(props.src) ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          props.src ? <img src={props.src} alt={props.alt || ""} className="my-4 mx-auto max-h-[500px]" /> : null
+        ) : (
         <PhotoProvider>
           <PhotoView key={props.src} src={props.src}>
             <div className="flex justify-center items-center cursor-zoom-in my-4">
@@ -54,7 +64,7 @@ function Markdown({
             </div>
           </PhotoView>
         </PhotoProvider>
-      ),
+        ),
       pre: (props: any) => <CodeBlock highlight={true} {...props} />,
       code: (props: any) => <PreSingleLine {...props} />,
     };
@@ -65,7 +75,7 @@ function Markdown({
       <ReactMarkdown
         rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSchema], [rehypeKatex, { output: "mathml" }]]}
         remarkRehypeOptions={footnoteOptions}
-        urlTransform={markdownUrlTransform}
+        urlTransform={urlTransform}
         remarkPlugins={[remarkMath, remarkGfm]}
         components={components}
       >

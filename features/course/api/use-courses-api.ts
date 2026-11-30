@@ -13,7 +13,6 @@ export type TCourse = {
   owner: {
     id: number;
     bio: string;
-    email: string;
     avatar: string;
     username: string;
     nickname: string;
@@ -22,7 +21,6 @@ export type TCourse = {
   author: {
     id: number;
     bio: string;
-    email: string;
     avatar: string;
     username: string;
     nickname: string;
@@ -44,7 +42,6 @@ export type TCourse = {
   contributors: {
     id: number;
     bio: string;
-    email: string;
     avatar: string;
     username: string;
       nickname: string;
