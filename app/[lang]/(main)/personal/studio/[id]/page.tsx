@@ -24,6 +24,8 @@ import {
   submit,
 } from "@/features/workspace/api";
 
+import { EditorialFrame } from "@/features/workspace/editorial-frame";
+import { RevisionReader } from "@/features/workspace/revision-reader";
 import { quizExample, quizGuide } from "@/features/quiz/authoring";
 
 type Files = Record<string, Uint8Array>;
@@ -113,7 +115,7 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
   }
   function editedChapter() {
     return strToU8(
-      (files[selected] ? chapterParts(files[selected]).header : "") + text
+      (files[selected] ? chapterParts(files[selected]).header : "") + text,
     );
   }
   function loadFiles(data: Files) {
@@ -122,8 +124,8 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
       throw Error(
         t(
           "需要包含 course.yaml 和章节 Markdown 的课程包。",
-          "Include course.yaml and chapter Markdown in the ZIP."
-        )
+          "Include course.yaml and chapter Markdown in the ZIP.",
+        ),
       );
     setFiles(data);
     select(file);
@@ -167,8 +169,8 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
         throw Error(
           t(
             "请填写标题、正文和英文短链接。",
-            "Enter a title, Markdown and a lowercase course slug."
-          )
+            "Enter a title, Markdown and a lowercase course slug.",
+          ),
         );
       data["course.yaml"] = strToU8(
         JSON.stringify({
@@ -176,14 +178,14 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
           detail: {
             zh: { title: title.trim() },
           },
-        })
+        }),
       );
       const initial = firstFile;
       data[initial] = strToU8(
         "---\ntitle: " +
           JSON.stringify(title.trim()) +
           "\nsort: 1\n---\n" +
-          text
+          text,
       );
     } else data[selected] = editedChapter();
     return zipSync(data, { level: 0 });
@@ -239,7 +241,7 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
         ? t("确认发布这个版本？", "Publish this revision?")
         : t(
             "确认撤回这个版本，恢复发布前的课程内容？",
-            "Roll back this revision and restore the previous course content?"
+            "Roll back this revision and restore the previous course content?",
           );
     if (window.confirm(question)) {
       setProblem("");
@@ -264,7 +266,7 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
         !/\.(png|jpg|jpeg|gif|webp|avif)$/i.test(file.name)
       )
         throw Error(
-          t("请选择 8 MB 以内的常见图片。", "Choose an image under 8 MB.")
+          t("请选择 8 MB 以内的常见图片。", "Choose an image under 8 MB."),
         );
       const name = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
       const ref = "images/" + crypto.randomUUID().slice(0, 8) + "-" + name;
@@ -277,6 +279,61 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
       setProblem(errorText(e));
     }
   }
+  if (row && q.data && !editing)
+    return (
+      <EditorialFrame
+        lang={lang}
+        area={row.reviewable || row.revertible ? "review" : "create"}
+        title={row.title}
+        meta={
+          <span className="ed-pill" data-state={row.status}>
+            {statusName(row.status, en)}
+          </span>
+        }
+      >
+        <div className="ed-toolbar">
+          <Link
+            className="ed-back"
+            href={`/${lang}/personal?tab=${row.reviewable || row.revertible ? "review" : "create"}`}
+          >
+            <ArrowLeft size={16} />
+            {row.reviewable || row.revertible
+              ? t("返回审核队列", "Review queue")
+              : t("我的投稿", "My submissions")}
+          </Link>
+          <div className="ws-studio-actions">
+            {row?.reviewable && row.status === "pending" && (
+              <button
+                className="ws-cta"
+                disabled={review.isPending}
+                onClick={() => confirmReview("approve")}
+              >
+                {t("批准发布", "Approve publication")}
+              </button>
+            )}
+            {row?.revertible && row.status === "approved" && (
+              <button
+                className="ws-tool"
+                disabled={review.isPending}
+                onClick={() => confirmReview("revert")}
+              >
+                {t("撤回发布", "Roll back publication")}
+              </button>
+            )}
+          </div>
+        </div>
+        {problem && (
+          <p className="ed-error" role="alert">
+            {problem}
+          </p>
+        )}
+        <RevisionReader
+          detail={q.data}
+          lang={lang}
+          refresh={() => void q.refetch()}
+        />
+      </EditorialFrame>
+    );
   return (
     <div className="ws">
       <Link
@@ -374,7 +431,7 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
                   }}
                   placeholder={t(
                     "在这里写下教程正文…",
-                    "Write your tutorial here…"
+                    "Write your tutorial here…",
                   )}
                 />
               </label>
@@ -397,7 +454,7 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
                     if (!file) return;
                     if (file.size > 1024 * 1024) {
                       setProblem(
-                        t("Markdown 文件过大。", "Markdown file is too large.")
+                        t("Markdown 文件过大。", "Markdown file is too large."),
                       );
                       return;
                     }
@@ -459,7 +516,7 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
                 <p className="my-3 text-sm">
                   {t(
                     "粘贴题目 YAML，或复制含本章正文的出题指令给 Agent。保存草稿时会校验题目。",
-                    "Paste question YAML, or copy the instructions and chapter for your agent. Saving validates the questions."
+                    "Paste question YAML, or copy the instructions and chapter for your agent. Saving validates the questions.",
                   )}
                 </p>
                 <label htmlFor="chapter-quiz-yaml">quiz.yaml</label>
@@ -487,7 +544,7 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
                         await navigator.clipboard.writeText(
                           quizGuide(chapterLang) +
                             "\n## Chapter Markdown\n\n" +
-                            text
+                            text,
                         );
                         setCopied(true);
                         setTimeout(() => setCopied(false), 2000);
@@ -495,8 +552,8 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
                         setProblem(
                           t(
                             "无法复制，请打开格式与示例。",
-                            "Copy failed. Open the format and example."
-                          )
+                            "Copy failed. Open the format and example.",
+                          ),
                         );
                       }
                     }}
@@ -534,90 +591,7 @@ function Editor({ lang, id, uid }: { lang: string; id: string; uid: number }) {
             </>
           )}
         </section>
-      ) : (
-        <section className="ws-editor">
-          <h2>{t("投稿内容", "Submission")}</h2>
-          {q.data?.submission?.chapters?.map((ch) =>
-            Object.entries(ch.bodies || {}).map(([language, body]) => (
-              <article key={ch.path + language}>
-                <h3>
-                  {body.title} · {language}
-                </h3>
-                <pre>{body.content}</pre>
-                {!!ch.quizzes?.[language]?.choices?.length && (
-                  <details>
-                    <summary>
-                      {t("章节测验", "Chapter quiz")} ·{" "}
-                      {ch.quizzes[language].choices?.length}
-                    </summary>
-                    <ol>
-                      {ch.quizzes[language].choices?.map((item, index) => (
-                        <li key={index}>
-                          <strong>{item.title}</strong>
-                          <p>
-                            {t("答案", "Answer")} ·{" "}
-                            {item.meta.answer.join(", ")}
-                          </p>
-                          {item.meta.explanation && (
-                            <p>{item.meta.explanation}</p>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
-                  </details>
-                )}
-              </article>
-            ))
-          ) || (
-            <p>
-              {t(
-                "此历史版本仅保留状态记录。",
-                "Only status information is available for this version."
-              )}
-            </p>
-          )}
-          {!!q.data?.preview_images?.length && (
-            <div className="space-y-3">
-              <h3>{t("投稿配图", "Submission images")}</h3>
-              {q.data.preview_images.map((url, i) => (
-                // Signed private previews must go directly to the material server.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={url}
-                  src={url}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="max-h-80 max-w-full object-contain"
-                  alt={t("投稿配图", "Submission image") + " " + (i + 1)}
-                />
-              ))}
-              <button className="ws-tool" onClick={() => q.refetch()}>
-                {t("刷新配图", "Refresh images")}
-              </button>
-            </div>
-          )}
-          <div className="ws-studio-actions">
-            {row?.reviewable && row.status === "pending" && (
-              <button
-                className="ws-cta"
-                disabled={review.isPending}
-                onClick={() => confirmReview("approve")}
-              >
-                {t("批准发布", "Approve publication")}
-              </button>
-            )}
-            {row?.revertible && row.status === "approved" && (
-              <button
-                className="ws-tool"
-                disabled={review.isPending}
-                onClick={() => confirmReview("revert")}
-              >
-                {t("撤回发布", "Roll back publication")}
-              </button>
-            )}
-          </div>
-        </section>
-      )}
+      ) : null}
       {problem && <p role="alert">{problem}</p>}
     </div>
   );

@@ -8,7 +8,7 @@ const site = process.env.PERSONAL_SITE || "http://127.0.0.1:4352";
   });
   try {
     for (const reviewer of [true, false]) {
-      const ctx = await browser.newContext();
+      const ctx = await browser.newContext({ viewport: { width: reviewer ? 1440 : 390, height: 900 } });
       await ctx.addCookies([
         { name: "__Host-wtf_session", httpOnly: true, secure: true, value: "fixture", domain: new URL(site).hostname, path: "/" },
       ]);
@@ -46,7 +46,13 @@ const site = process.env.PERSONAL_SITE || "http://127.0.0.1:4352";
         else if (path.endsWith("/workspace/revisions/17"))
           data = {
             revision: row(),
-            submission: { chapters: [] },
+            submission: { chapters: [
+              { path: "intro", bodies: { zh: { title: "入门", content: "## 第一讲" } } },
+              { path: "circuit", bodies: {
+                zh: { title: "电路", content: "## 第二讲" },
+                en: { title: "Circuits", content: "## Second lesson" },
+              } },
+            ] },
             preview_images: [site + "/stub.png?preview=fixture"],
           };
         else if (
@@ -79,6 +85,14 @@ const site = process.env.PERSONAL_SITE || "http://127.0.0.1:4352";
           document.querySelector('img[src*="preview=fixture"]')?.naturalWidth >
           0
       );
+      await p.getByRole("heading", { name: "第一讲" }).waitFor();
+      await p.getByRole("button", { name: /电路/ }).click();
+      await p.getByRole("heading", { name: "第二讲" }).waitFor();
+      await p.getByLabel("正文语言").selectOption("en");
+      await p.getByRole("heading", { name: "Second lesson" }).waitFor();
+      await p.getByRole("button", { name: "查看原文" }).click();
+      assert.equal(await p.locator(".ed-source").textContent(), "## Second lesson");
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       if (reviewer) {
         p.once("dialog", (d) => d.dismiss());
         await approve.click();
@@ -95,6 +109,9 @@ const site = process.env.PERSONAL_SITE || "http://127.0.0.1:4352";
         await p.goto(site + "/zh/personal?tab=review", {
           waitUntil: "domcontentloaded",
         });
+        await p.getByRole("button", { name: /待审核/ }).click();
+        await p.getByText("没有匹配的投稿").waitFor();
+        await p.getByRole("button", { name: /已发布/ }).click();
         await p.getByRole("link").filter({ hasText: "Fixture" }).click();
         p.once("dialog", (d) => d.accept());
         await revert.click();

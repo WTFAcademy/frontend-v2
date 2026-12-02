@@ -1,3 +1,4 @@
+import { BookOpen, ChevronRight, ListTree, Plus } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,20 +29,38 @@ export function Courses({
   if (courseId) return <p>{t("课程不可用", "Course unavailable")}</p>;
   return <CourseList key={lang} />;
 }
+function EntryStatus({ status }: { status: string }) {
+  const { t } = useManagement();
+  const names: Record<string, string> = {
+    published: t("已发布", "Published"),
+    prepublished: t("预发布", "Prepublished"),
+    draft: t("草稿", "Draft"),
+  };
+  return (
+    <span className="ed-pill" data-state={status}>
+      {names[status] || status}
+    </span>
+  );
+}
 function CourseList() {
   const { lang, t, can } = useManagement(),
     q = useAdmin<{ list: Course[] }>("courses", "course.list"),
     [filter, setFilter] = useState("");
   if (!q.data) return <Load query={q} />;
   const rows = q.data.list.filter((c) =>
-    (title(c, lang) + " " + c.path).toLowerCase().includes(filter.toLowerCase())
+    (title(c, lang) + " " + c.path)
+      .toLowerCase()
+      .includes(filter.toLowerCase()),
   );
   return (
-    <section>
-      <div className="row">
-        <h2>{t("课程", "Courses")}</h2>
+    <section className="ed-panel">
+      <div className="ed-panel-head">
+        <h2>
+          {t("课程", "Courses")} <small>{q.data.list.length}</small>
+        </h2>
         {can("course.create") && (
           <Link className="action" href={href(lang, "new")}>
+            <Plus size={16} />
             {t("新建课程", "New course")}
           </Link>
         )}
@@ -55,16 +74,17 @@ function CourseList() {
         />
       </label>
       {rows.map((c) => (
-        <div className="row" key={c.id}>
+        <div className="row ed-course-row" key={c.id}>
+          <BookOpen size={19} aria-hidden />
           <div>
             <strong>{title(c, lang)}</strong>
-            <small>
-              {c.path} · {c.status}
-            </small>
+            <small>{c.path}</small>
           </div>
+          <EntryStatus status={c.status} />
           {can("course.read") && (
             <Link className="action" href={href(lang, c.id)}>
               {t("管理", "Manage")}
+              <ChevronRight size={14} />
             </Link>
           )}
         </div>
@@ -80,26 +100,13 @@ function CoursePage({ id, chapterId }: { id: number; chapterId?: string }) {
   const c = q.data,
     owner =
       user.role_id === 1 || user.role_id === 2 || user.id === c.author?.id;
-  if (chapterId === "new" && can("chapter.create"))
-    return (
-      <>
-        <Link href={href(lang, id)}>← {title(c, lang)}</Link>
-        <ContentEditor courseId={id} />
-      </>
-    );
-  if (chapterId)
-    return /^[1-9]\d*$/.test(chapterId) && can("chapter.read") ? (
-      <ChapterPage course={c} owner={owner} id={Number(chapterId)} />
-    ) : (
-      <p>{t("章节不可用", "Chapter unavailable")}</p>
-    );
   const editable = owner || !["published", "prepublished"].includes(c.status);
-  return (
+  const overview = (
     <>
-      <h2>{title(c, lang)}</h2>
-      <small>
-        {c.path} · {c.status}
-      </small>
+      <div className="ed-item-title">
+        <h2>{title(c, lang)}</h2>
+        <EntryStatus status={c.status} />
+      </div>
       <PublishActions
         path={"course/" + id}
         type="course"
@@ -108,11 +115,24 @@ function CoursePage({ id, chapterId }: { id: number; chapterId?: string }) {
         back={href(lang)}
         status={c.status}
       />
-      {can("chapter.list") && <ChapterList course={c} />}
       <ContentEditor entry={c} readOnly={!editable || !can("course.update")} />
       <Contributors course={c} owner={owner} />
       {can("revision.submit") && <GithubImport course={c} />}
     </>
+  );
+  let content = overview;
+  if (chapterId) {
+    if (chapterId === "new" && can("chapter.create"))
+      content = <ContentEditor courseId={id} />;
+    else if (/^[1-9]\d*$/.test(chapterId) && can("chapter.read"))
+      content = <ChapterPage course={c} owner={owner} id={Number(chapterId)} />;
+    else content = <p>{t("章节不可用", "Chapter unavailable")}</p>;
+  }
+  return (
+    <div className={can("chapter.list") ? "ed-split" : undefined}>
+      {can("chapter.list") && <ChapterList course={c} active={chapterId} />}
+      <div className="ed-stack">{content}</div>
+    </div>
   );
 }
 function PublishActions({
@@ -166,7 +186,7 @@ function PublishActions({
               void run(
                 () => adminRequest(path, "DELETE"),
                 () => router.replace(back),
-                true
+                true,
               );
           }}
         >
@@ -176,39 +196,66 @@ function PublishActions({
     </div>
   );
 }
-function ChapterList({ course }: { course: Course }) {
+function ChapterList({ course, active }: { course: Course; active?: string }) {
   const { lang, t, can } = useManagement(),
     q = useAdmin<{ list: Chapter[] }>(
       `course/${course.id}/chapters`,
-      "chapter.list"
+      "chapter.list",
     );
   return (
-    <section>
-      <div className="row">
-        <h2>{t("章节", "Chapters")}</h2>
-        {can("chapter.create") && (
-          <Link href={href(lang, course.id, "new")}>
-            {t("新建章节", "New chapter")}
-          </Link>
+    <aside className="ed-rail">
+      <h2>
+        <ListTree size={18} />
+        {t("课程目录", "Course outline")} <small>{q.data?.list.length}</small>
+      </h2>
+      <div className="ed-directory">
+        <Link
+          href={href(lang, course.id)}
+          aria-current={!active ? "page" : undefined}
+        >
+          <BookOpen size={16} />
+          {title(course, lang)}
+        </Link>
+        {!q.data ? (
+          <Load query={q} />
+        ) : (
+          q.data.list.map((ch) => {
+            const label = (
+              <>
+                <span className="ed-index">{ch.sort}</span>
+                <span>
+                  {title(ch, lang)}
+                  <small>
+                    <EntryStatus status={ch.status} />
+                  </small>
+                </span>
+              </>
+            );
+            return can("chapter.read") ? (
+              <Link
+                key={ch.id}
+                href={href(lang, course.id, ch.id)}
+                aria-current={String(ch.id) === active ? "page" : undefined}
+              >
+                {label}
+              </Link>
+            ) : (
+              <div key={ch.id}>{label}</div>
+            );
+          })
         )}
       </div>
-      {!q.data ? (
-        <Load query={q} />
-      ) : (
-        q.data.list.map((ch) => (
-          <div className="row" key={ch.id}>
-            <span>
-              {ch.sort}. {title(ch, lang)}
-            </span>
-            {can("chapter.read") && (
-              <Link href={href(lang, course.id, ch.id)}>
-                {t("编辑章节", "Edit chapter")}
-              </Link>
-            )}
-          </div>
-        ))
+      {can("chapter.create") && (
+        <Link
+          className="ed-new"
+          href={href(lang, course.id, "new")}
+          aria-current={active === "new" ? "page" : undefined}
+        >
+          <Plus size={15} />
+          {t("新建章节", "New chapter")}
+        </Link>
       )}
-    </section>
+    </aside>
   );
 }
 function ChapterPage({
@@ -228,8 +275,13 @@ function ChapterPage({
     editable = owner || !["published", "prepublished"].includes(ch.status);
   return (
     <>
-      <Link href={href(lang, course.id)}>← {title(course, lang)}</Link>
-      <h2>{title(ch, lang)}</h2>
+      {!can("chapter.list") && (
+        <Link href={href(lang, course.id)}>← {title(course, lang)}</Link>
+      )}
+      <div className="ed-item-title">
+        <h2>{title(ch, lang)}</h2>
+        <EntryStatus status={ch.status} />
+      </div>
       <PublishActions
         path={path}
         type="chapter"
@@ -271,8 +323,8 @@ function Contributors({ course, owner }: { course: Course; owner: boolean }) {
                   void run(() =>
                     adminRequest(
                       base + encodeURIComponent(p.github_id || p.username),
-                      "DELETE"
-                    )
+                      "DELETE",
+                    ),
                   );
               }}
             >
@@ -288,7 +340,7 @@ function Contributors({ course, owner }: { course: Course; owner: boolean }) {
             void run(
               () =>
                 adminRequest(base + encodeURIComponent(login.trim()), "PUT"),
-              () => setLogin("")
+              () => setLogin(""),
             );
           }}
         >
@@ -323,7 +375,7 @@ function GithubImport({ course }: { course: Course }) {
             const rev = await adminRequest<{ id: number }>(
               `course/${course.id}/revisions`,
               "POST",
-              { repository: d.get("repository"), commit: d.get("commit") }
+              { repository: d.get("repository"), commit: d.get("commit") },
             );
             router.push(`/${lang}/personal/studio/${rev.id}`);
           });

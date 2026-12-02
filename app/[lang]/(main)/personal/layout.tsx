@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import SessionReady from "@/features/workspace/session-ready";
 import "./workspace.css";
+import "./editorial.css";
 
 export const metadata = { robots: { index: false, follow: false } };
 
