@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { EditorialFrame } from "@/features/workspace/editorial-frame";
+import { RevisionInbox } from "@/features/workspace/revision-inbox";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
@@ -41,13 +43,11 @@ export default function PersonalPage({
   const t = (zh: string, english: string) => (en ? english : zh);
   const { authUser, isLogin, isPendingAuthUser, setIsRegistering } = useAuth();
   const open = useSetAtom(openAuthModal);
-  const [tab, setTab] = useState<"learn" | "create" | "review">(
-    searchParams.tab === "review"
-      ? "review"
-      : searchParams.tab === "create"
-        ? "create"
-        : "learn"
-  );
+  const router = useRouter();
+  const tab =
+    searchParams.tab === "review" || searchParams.tab === "create"
+      ? searchParams.tab
+      : "learn";
   const uid = authUser?.id;
   const courses = useQuery({
     queryKey: ["userCourses", uid, lang],
@@ -60,7 +60,7 @@ export default function PersonalPage({
     queryFn: () => revisions(lang),
   });
   const ongoing = [...(courses.data?.ongoing || [])].sort((a, b) =>
-    b.updated_at.localeCompare(a.updated_at)
+    b.updated_at.localeCompare(a.updated_at),
   );
   const latest = ongoing[0];
   const chapters = useQuery({
@@ -89,6 +89,22 @@ export default function PersonalPage({
   const learning = visibleTab === "learn";
   const finished = courses.data?.completed || [],
     certificates = courses.data?.sbt || [];
+  if (visibleTab === "review")
+    return (
+      <EditorialFrame
+        lang={lang}
+        area="review"
+        title={t("投稿审核", "Revision review")}
+      >
+        {work.isError ? (
+          retry(work.refetch)
+        ) : work.isPending ? (
+          <p role="status">{t("加载中…", "Loading…")}</p>
+        ) : (
+          <RevisionInbox rows={queue} lang={lang} />
+        )}
+      </EditorialFrame>
+    );
   return (
     <>
       <div className="ws">
@@ -96,9 +112,12 @@ export default function PersonalPage({
           <div>
             <h1>{t("个人中心", "Personal workspace")}</h1>
           </div>
-          {authUser?.grants?.some((grant) => grant === "course.list" || grant === "user.list") && (
+          {authUser?.grants?.some(
+            (grant) => grant === "course.list" || grant === "user.list",
+          ) && (
             <Link className="ws-tool" href={`/${lang}/personal/manage`}>
-              <Layers3 size={16} />{t("管理后台", "Administration")}
+              <Layers3 size={16} />
+              {t("管理后台", "Administration")}
             </Link>
           )}
           {checked && (
@@ -125,7 +144,7 @@ export default function PersonalPage({
                     target="_blank"
                     rel="noreferrer"
                     href={`https://github.com/${encodeURIComponent(
-                      authUser.username
+                      authUser.username,
                     )}`}
                   >
                     <Github size={13} />
@@ -147,7 +166,10 @@ export default function PersonalPage({
                     label: t("我的创作", "Studio"),
                     icon: FilePenLine,
                   },
-                  ...(queue.length || (checked && tab === "review")
+                  ...(queue.length ||
+                  authUser?.grants?.some(
+                    (g) => g === "revision.approve" || g === "revision.revert",
+                  )
                     ? [
                         {
                           id: "review",
@@ -161,7 +183,7 @@ export default function PersonalPage({
                 <button
                   key={id}
                   aria-current={visibleTab === id ? "page" : undefined}
-                  onClick={() => setTab(id as typeof tab)}
+                  onClick={() => router.push(`/${lang}/personal?tab=${id}`)}
                 >
                   <Icon size={18} />
                   {label}
@@ -209,7 +231,7 @@ export default function PersonalPage({
                         ? chapter?.title || t("课程目录", "Course overview")
                         : t(
                             "从开放课程中选择一个主题，开始你的第一章。",
-                            "Explore the open course library and start your first chapter."
+                            "Explore the open course library and start your first chapter.",
                           )}
                     </p>
                     <Link
@@ -283,7 +305,7 @@ export default function PersonalPage({
                       <p>
                         {t(
                           "登录后查看课程进度和证书。",
-                          "Sign in to see your courses and certificates."
+                          "Sign in to see your courses and certificates.",
                         )}
                       </p>
                       <button onClick={login}>
@@ -346,27 +368,14 @@ export default function PersonalPage({
               <>
                 <div className="ws-studio-head">
                   <div className="ws-icon">
-                    {visibleTab === "create" ? (
-                      <FilePenLine />
-                    ) : (
-                      <ClipboardCheck />
-                    )}
+                    <FilePenLine />
                   </div>
-                  <h2>
-                    {visibleTab === "create"
-                      ? t("我的创作", "My studio")
-                      : t("版本审核", "Revision review")}
-                  </h2>
+                  <h2>{t("我的创作", "My studio")}</h2>
                   <p>
-                    {visibleTab === "create"
-                      ? t(
-                          "撰写教程、管理草稿，跟进每一次投稿。",
-                          "Write tutorials, return to your drafts and track submissions."
-                        )
-                      : t(
-                          "预览待审投稿，或撤回最近发布的版本。",
-                          "Preview pending submissions or roll back a published revision."
-                        )}
+                    {t(
+                      "撰写教程、管理草稿，跟进每一次投稿。",
+                      "Write tutorials, return to your drafts and track submissions.",
+                    )}
                   </p>
                   {visibleTab === "create" &&
                     (checked ? (
@@ -384,36 +393,28 @@ export default function PersonalPage({
                 {checked && (
                   <>
                     <div className="ws-heading">
-                      <h2>
-                        {visibleTab === "create"
-                          ? t("我的投稿", "My submissions")
-                          : t("课程版本", "Course revisions")}
-                      </h2>
+                      <h2>{t("我的投稿", "My submissions")}</h2>
                     </div>
                     {work.isError ? (
                       retry(work.refetch)
                     ) : work.isPending ? (
                       <div className="ws-empty">{t("加载中…", "Loading…")}</div>
-                    ) : !(visibleTab === "create" ? mine : queue).length ? (
+                    ) : !mine.length ? (
                       <div className="ws-empty">
                         <Layers3 />
-                        <p>
-                          {visibleTab === "review"
-                            ? t("没有待处理的版本", "No revisions to review")
-                            : t("还没有投稿", "No submissions yet")}
-                        </p>
+                        <p>{t("还没有投稿", "No submissions yet")}</p>
                         {visibleTab === "create" && (
                           <span>
                             {t(
                               "网页和 CLI 提交的教程都会出现在这里。",
-                              "Tutorials submitted here or with the CLI appear here."
+                              "Tutorials submitted here or with the CLI appear here.",
                             )}
                           </span>
                         )}
                       </div>
                     ) : (
                       <div className="ws-list">
-                        {(visibleTab === "create" ? mine : queue).map((r) => (
+                        {mine.map((r) => (
                           <Link key={r.id} href={studio(r.id)}>
                             <div className="ws-icon">
                               <FilePenLine />
