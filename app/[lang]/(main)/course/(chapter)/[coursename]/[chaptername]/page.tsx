@@ -7,6 +7,8 @@ import {
 import { markdownExcerpt } from "@/features/mdx/utils";
 import { SITE_URL, LOCALES } from "@/lib/site";
 import ChapterReader from "./chapter-reader";
+import ChapterSkeleton from "./chapter-skeleton";
+import { Suspense } from "react";
 
 export async function generateMetadata({
   params,
@@ -50,6 +52,16 @@ export default async function ChapterPage({
 }: {
   params: EditionParams;
 }) {
+  // Settle 404s and language redirects before streaming starts, so crawlers
+  // get the real HTTP status. A route-level loading.tsx would stream first.
   await localizedEdition(params);
-  return <ChapterReader params={params} />;
+  // The reader suspends on its client queries while hydrating. Without a
+  // boundary here the suspension reaches the root: the providers never commit,
+  // each retry creates a new query client, and the page refetches forever
+  // without becoming interactive.
+  return (
+    <Suspense fallback={<ChapterSkeleton />}>
+      <ChapterReader params={params} />
+    </Suspense>
+  );
 }
