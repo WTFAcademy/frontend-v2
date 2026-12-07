@@ -3,11 +3,21 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 const markers = ["fixture-alice", "fixture-bob", "fixture-guest"];
+let withdrawn = false;
 const server = createServer((req, res) => {
   const name = req.headers.authorization?.slice(7) || "fixture-guest";
   assert.ok(markers.includes(name));
-  const course = { path: "qa", title: "QA", status: "published" };
+  const url = new URL(req.url, "http://localhost");
+  const isPublic = url.pathname.includes("/public/");
+  const requested = url.searchParams.get("lang") || req.headers.language;
+  const lang = url.pathname.includes("/chapter/intro") ? "zh" : requested;
+  if (url.pathname.includes("/public/")) {
+    assert.equal(req.headers.authorization, undefined);
+    assert.equal(req.headers.cookie, undefined);
+  }
+  const course = { lang, path: "qa", title: "QA", status: "published" };
   const chapter = {
+    lang,
     path: "intro",
     id: 12,
     content: name + "-" + req.headers.language,
@@ -17,13 +27,30 @@ const server = createServer((req, res) => {
     study_time: 1,
     progress: 0,
   };
-  const data = req.url.endsWith("/chapters")
-    ? { list: [chapter] }
-    : req.url.includes("/chapter/")
-      ? chapter
-      : course;
+  const data = url.pathname.endsWith("/courses")
+    ? { published: [course], unpublished: [] }
+    : url.pathname.endsWith("/chapters")
+      ? {
+          list: [
+            { ...chapter, lang: "zh" },
+            { ...chapter, path: "both" },
+            { ...chapter, path: "draft", status: "draft" },
+          ],
+        }
+      : url.pathname.endsWith("/chapter/missing") ||
+          (withdrawn && url.pathname.endsWith("/chapter/intro"))
+        ? null
+        : url.pathname.includes("/chapter/")
+          ? { ...chapter, path: url.pathname.split("/").pop() }
+          : course;
+  if (data && isPublic && url.pathname.includes("/chapter/"))
+    data.content = "# Canonical chapter";
   res.setHeader("content-type", "application/json");
-  res.end(JSON.stringify({ code: 0, data }));
+  res.end(
+    JSON.stringify(
+      data ? { code: 0, data } : { code: 10001, msg: "Chapter not found" },
+    ),
+  );
 });
 await new Promise((ok, fail) =>
   server.once("error", fail).listen(4499, "127.0.0.1", ok),
@@ -39,7 +66,10 @@ try {
       });
       assert.equal(response.status, 200);
       const html = await response.text();
-      assert.ok(!html.includes("not-a-client-prop"), "unexpected private cookie in HTML");
+      assert.ok(
+        !html.includes("not-a-client-prop"),
+        "unexpected private cookie in HTML",
+      );
       assert.ok(
         html.includes(name + "-zh"),
         "missing localized SSR marker for " + name,
@@ -48,8 +78,57 @@ try {
         assert.ok(!html.includes(other + "-zh"));
     }),
   );
+  const site = "http://127.0.0.1:4398";
+  const get = (path, ua) =>
+    fetch(site + path, { redirect: "manual", headers: { "user-agent": ua } });
+  for (const ua of ["Mozilla/5.0", "Googlebot"]) {
+    const page = await get("/zh/course/qa/intro", ua);
+    const html = await page.text();
+    assert.match(html, /<title>Intro – QA<\/title>/);
+    assert.match(
+      html,
+      /rel="canonical" href="https:\/\/www.wtf.academy\/zh\/course\/qa\/intro"/,
+    );
+    assert.match(html, /hrefLang="zh"/i);
+    assert.doesNotMatch(html, /hrefLang="en"/i);
+    assert.match(html, /type="text\/markdown"/);
+    const bilingual = await (await get("/en/course/qa/both", ua)).text();
+    assert.match(bilingual, /hrefLang="en"/i);
+    assert.match(bilingual, /hrefLang="zh"/i);
+    const source = await get("/zh/course/qa/intro/source", ua);
+    assert.equal(source.status, 200);
+    assert.match(source.headers.get("content-type"), /^text\/markdown/);
+    assert.equal(source.headers.get("content-language"), "zh");
+    assert.equal(await source.text(), "# Canonical chapter");
+    for (const suffix of ["", "/source"]) {
+      const fallback = await get("/en/course/qa/intro" + suffix, ua);
+      assert.equal(fallback.status, 307);
+      assert.equal(
+        new URL(fallback.headers.get("location"), site).pathname,
+        "/zh/course/qa/intro" + suffix,
+      );
+      assert.equal(
+        (await get("/zh/course/qa/missing" + suffix, ua)).status,
+        404,
+      );
+    }
+    const sitemap = await get("/sitemap.xml", ua);
+    assert.equal(sitemap.status, 200);
+    const xml = await sitemap.text();
+    assert.match(
+      xml,
+      /<loc>https:\/\/www.wtf.academy\/zh\/course\/qa\/intro<\/loc>/,
+    );
+    assert.doesNotMatch(xml, /\/en\/course\/qa\/intro|\/draft/);
+    assert.match(xml, /hreflang="en"/);
+  }
+  withdrawn = true;
+  assert.equal(
+    (await get("/zh/course/qa/intro/source", "Mozilla/5.0")).status,
+    404,
+  );
   console.log(
-    "PASS two concurrent sessions and a guest render isolated HTML in the URL locale",
+    "PASS two concurrent sessions and a guest render isolated HTML in the URL locale; anonymous discovery, source, 404s and language alternates verified",
   );
 } finally {
   server.close();

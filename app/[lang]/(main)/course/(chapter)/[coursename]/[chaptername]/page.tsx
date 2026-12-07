@@ -1,73 +1,55 @@
-"use client";
+import type { Metadata } from "next";
+import {
+  getOutline,
+  localizedEdition,
+  type EditionParams,
+} from "@/features/course/api/published";
+import { markdownExcerpt } from "@/features/mdx/utils";
+import { SITE_URL, LOCALES } from "@/lib/site";
+import ChapterReader from "./chapter-reader";
 
-import { useReader, useWarmChapter } from "@/features/course/api/reader";
-import ChapterDetailFooter from "@/features/course/components/chapter-detail-footer";
-import ChapterDetailHeader from "@/features/course/components/chapter-detail-header";
-import ChapterMobileNav from "@/features/course/components/chapter-mobile-nav";
-import { useMobileReaderInteraction } from "@/features/course/hooks/use-mobile-reader-interaction";
-import Markdown from "@/features/mdx/components/markdown";
-
-import { useQuery, useSuspenseQueries } from "@tanstack/react-query";
-
-import Link from "next/link";
-
-const CourseChapterPage = ({
+export async function generateMetadata({
   params,
 }: {
-  params: { lang: string; coursename: string; chaptername: string };
-}) => {
-  const { scrollRef } = useMobileReaderInteraction();
+  params: EditionParams;
+}): Promise<Metadata> {
+  const { course, chapter, path, published } = await localizedEdition(params);
+  const canonical = SITE_URL + "/" + chapter.lang + path;
+  const languages: Record<string, string> = { [chapter.lang]: canonical };
+  const other = LOCALES.find((l) => l !== chapter.lang)!;
+  if (
+    published &&
+    (await getOutline(course.path, other)).some(
+      (ch) =>
+        ch.path === chapter.path &&
+        ch.lang === other &&
+        ch.status === "published",
+    )
+  )
+    languages[other] = SITE_URL + "/" + other + path;
+  const title = chapter.title + " – " + course.title;
+  const description = markdownExcerpt(chapter.content) || course.description;
+  const images = course.cover ? [course.cover] : undefined;
+  return {
+    metadataBase: new URL(SITE_URL),
+    title,
+    description,
+    robots: published ? undefined : { index: false },
+    alternates: {
+      canonical,
+      languages,
+      types: published ? { "text/markdown": canonical + "/source" } : undefined,
+    },
+    openGraph: { type: "article", url: canonical, title, description, images },
+    twitter: { card: "summary", title, description, images },
+  };
+}
 
-  const reader = useReader(params.coursename);
-  const { data: chapters = [] } = useQuery(reader.list);
-  const [{ data: course }, { data: chapter }] = useSuspenseQueries({
-    queries: [reader.course, reader.chapter(params.chaptername)],
-  });
-  const current = chapters.findIndex((ch) => ch.path === params.chaptername);
-  useWarmChapter(
-    params.coursename,
-    current >= 0 ? chapters[current + 1]?.path : undefined
-  );
-  const quizCount =
-    course.status === "published" && chapter.status === "published"
-      ? chapter.quiz_questions
-      : 0;
-  return (
-    <div className="relative flex-auto overflow-y-auto pt-20" ref={scrollRef}>
-      <ChapterMobileNav
-        chapters={chapters}
-        lang={params.lang}
-        course={course}
-        chapterPath={params.chaptername}
-      />
-      <div className="px-4 py-6 md:p-10">
-        <ChapterDetailHeader
-          title={chapter.title}
-          studyTime={chapter.study_time}
-          bestScore={chapter.progress}
-        />
-        {quizCount > 0 && (
-          <Link
-            className="mb-5 inline-flex rounded-full border border-wtf-border-outline px-4 py-2 text-sm font-semibold hover:bg-wtf-function-brandBg"
-            href={`/${params.lang}/course/${params.coursename}/${params.chaptername}/quiz`}
-          >
-            {params.lang === "en"
-              ? `Take the chapter quiz · ${quizCount} questions`
-              : `参加章节测验 · ${quizCount} 题`}{" "}
-            →
-          </Link>
-        )}
-        <Markdown source={chapter.content_url}>{chapter.content}</Markdown>
-      </div>
-      <ChapterDetailFooter
-        chapters={chapters}
-        currentChapterPath={params.chaptername}
-        coursePath={params.coursename}
-        lang={params.lang}
-        questions={quizCount}
-      />
-    </div>
-  );
-};
-
-export default CourseChapterPage;
+export default async function ChapterPage({
+  params,
+}: {
+  params: EditionParams;
+}) {
+  await localizedEdition(params);
+  return <ChapterReader params={params} />;
+}
