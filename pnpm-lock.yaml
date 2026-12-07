@@ -110,12 +110,27 @@ importers:
       lucide-react:
         specifier: ^0.446.0
         version: 0.446.0(react@18.3.1)
+      micromark:
+        specifier: 4.0.1
+        version: 4.0.1
+      micromark-extension-gfm:
+        specifier: 3.0.0
+        version: 3.0.0
+      micromark-extension-math:
+        specifier: 3.1.0
+        version: 3.1.0
+      micromark-util-decode-string:
+        specifier: 2.0.1
+        version: 2.0.1
       next:
         specifier: 14.2.13
         version: 14.2.13(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       next-themes:
         specifier: ^0.3.0
         version: 0.3.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      parse5:
+        specifier: 7.2.1
+        version: 7.2.1
       react:
         specifier: ^18
         version: 18.3.1

@@ -29,3 +29,23 @@ export function normalizeMathDelimiters(source: string) {
     return inline !== undefined ? "$" + inline + "$" : raw;
   });
 }
+export function markdownExcerpt(markdown: string, maxLength = 160): string {
+  if (!markdown) return "";
+
+  const text = markdown
+    .replace(/^\s*---[\S\s]*?---/, " ") // frontmatter
+    .replace(/```[\S\s]*?```/g, " ") // code fences
+    .replace(/<(script|style)[\S\s]*?<\/\1>/gi, " ") // script/style incl. content
+    .replace(/<[^>]+>/g, " ") // raw html tags
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ") // images
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links -> label
+    .replace(/\$\$[\S\s]*?\$\$|\$[^$\n]*\$/g, " ") // math
+    .replace(/^[#>\-*+\s]+/gm, "") // heading/quote/list markers
+    .replace(/[`*_~]/g, "") // emphasis/inline-code markers
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return text.length > maxLength
+    ? `${text.slice(0, maxLength - 1).trimEnd()}…`
+    : text;
+}
