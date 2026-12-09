@@ -1,7 +1,8 @@
 "use client";
 
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createHoverIntent } from "../lib/hover-intent";
 import { useParams } from "next/navigation";
 import useAuth from "@/features/auth/hooks/use-auth";
 import { getCourseDetailByPath, TCourse } from "./use-courses-api";
@@ -75,4 +76,25 @@ export function useWarmChapter(coursePath: string, likely?: string) {
     if (likely) warm(likely);
   }, [likely, warm]);
   return warm;
+}
+
+// Link handlers that warm a chapter on hover intent (not on every pass of the
+// pointer), and immediately on keyboard focus or press.
+export function useChapterLinkWarmup(coursePath: string) {
+  const warm = useWarmChapter(coursePath);
+  const latest = useRef(warm);
+  latest.current = warm;
+  const [intent] = useState(() =>
+    createHoverIntent((path) => latest.current(path))
+  );
+  useEffect(() => intent.cancel, [intent]);
+  return useCallback(
+    (path: string) => ({
+      onMouseEnter: () => intent.enter(path),
+      onMouseLeave: () => intent.leave(path),
+      onFocus: () => intent.now(path),
+      onPointerDown: () => intent.now(path),
+    }),
+    [intent]
+  );
 }

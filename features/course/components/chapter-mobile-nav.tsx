@@ -91,6 +91,7 @@ const ChapterMobileNav = ({
             {chapters.map((chapter, index) => (
               <Link
                 key={chapter.path}
+                prefetch={false}
                 href={`/${lang}/course/${coursePath}/${chapter.path}`}
                 className={cn(
                   "relative flex justify-between items-center px-6 py-[14px] hover:bg-wtf-background-block cursor-pointer",

@@ -1,6 +1,9 @@
 "use client";
 
 import { useReader, useWarmChapter } from "@/features/course/api/reader";
+import type { TChapter, TChapterDetail } from "@/features/course/api/use-chapters-api";
+import type { ReaderCourse } from "@/features/course/api/reader";
+import useAuth from "@/features/auth/hooks/use-auth";
 import ChapterDetailFooter from "@/features/course/components/chapter-detail-footer";
 import ChapterDetailHeader from "@/features/course/components/chapter-detail-header";
 import ChapterMobileNav from "@/features/course/components/chapter-mobile-nav";
@@ -13,15 +16,34 @@ import Link from "next/link";
 
 const CourseChapterPage = ({
   params,
+  initial,
 }: {
   params: { lang: string; coursename: string; chaptername: string };
+  // Guest-only server reads; members load per-user progress in the browser.
+  initial?: {
+    course: ReaderCourse;
+    chapters: TChapter[];
+    chapter: TChapterDetail;
+  };
 }) => {
   const { scrollRef } = useMobileReaderInteraction();
 
   const reader = useReader(params.coursename);
-  const { data: chapters = [] } = useQuery(reader.list);
+  const { isLogin } = useAuth();
+  const seed = isLogin ? undefined : initial;
+  const { data: chapters = [] } = useQuery({
+    ...reader.list,
+    initialData: seed?.chapters,
+  });
   const [{ data: course }, { data: chapter }] = useSuspenseQueries({
-    queries: [reader.course, reader.chapter(params.chaptername)],
+    queries: [
+      { ...reader.course, initialData: seed?.course },
+      {
+        ...reader.chapter(params.chaptername),
+        initialData:
+          seed?.chapter.path === params.chaptername ? seed.chapter : undefined,
+      },
+    ],
   });
   const current = chapters.findIndex((ch) => ch.path === params.chaptername);
   useWarmChapter(

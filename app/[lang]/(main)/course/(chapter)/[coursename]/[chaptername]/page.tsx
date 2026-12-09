@@ -4,6 +4,7 @@ import {
   localizedEdition,
   type EditionParams,
 } from "@/features/course/api/published";
+import { readerChapterSeed } from "@/features/course/api/public-outline.server";
 import { markdownExcerpt } from "@/features/mdx/utils";
 import { SITE_URL, LOCALES } from "@/lib/site";
 import ChapterReader from "./chapter-reader";
@@ -52,6 +53,12 @@ export default async function ChapterPage({
 }: {
   params: EditionParams;
 }) {
+  // Start the guest seed alongside the edition; it never throws.
+  const seed = readerChapterSeed(
+    params.coursename,
+    params.chaptername,
+    params.lang,
+  );
   // Settle 404s and language redirects before streaming starts, so crawlers
   // get the real HTTP status. A route-level loading.tsx would stream first.
   await localizedEdition(params);
@@ -61,7 +68,7 @@ export default async function ChapterPage({
   // without becoming interactive.
   return (
     <Suspense fallback={<ChapterSkeleton />}>
-      <ChapterReader params={params} />
+      <ChapterReader params={params} initial={await seed} />
     </Suspense>
   );
 }

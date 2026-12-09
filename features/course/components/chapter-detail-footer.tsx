@@ -77,6 +77,7 @@ const ChapterDetailFooter = ({
             <Button variant="link" className="gap-2" asChild>
               <Link
                 href={`/${lang}/course/${coursePath}/${previousChapterPath}`}
+                prefetch={false}
               >
                 <Icons.arrowLeft className="w-4 h-4" />
                 <span className="hidden md:block">{t.course.Previous}</span>
