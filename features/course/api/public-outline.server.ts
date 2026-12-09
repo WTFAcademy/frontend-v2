@@ -24,11 +24,13 @@ async function fetchPublic<T>(
   return result.data;
 }
 
-export const publicCourse = unstable_cache(
-  (base: string, course: string, lang: string) =>
-    fetchPublic<TCourse>(base, "/course/" + encodeURIComponent(course), lang),
-  ["public-course-overview"],
-  { revalidate: 60 }
+export const publicCourse = cache(
+  unstable_cache(
+    (base: string, course: string, lang: string) =>
+      fetchPublic<TCourse>(base, "/course/" + encodeURIComponent(course), lang),
+    ["public-course-overview"],
+    { revalidate: 60 }
+  )
 );
 export const publicOutline = unstable_cache(
   async (base: string, course: string, lang: string) =>
@@ -90,11 +92,12 @@ export async function readerChapterSeed(
 ) {
   if (!seedsReader()) return undefined;
   try {
-    const [outline, detail] = await Promise.all([
-      guestReaderOutline(course, lang),
+    const base = process.env.NEXT_PUBLIC_API_URL!;
+    const [detail, chapterDetail] = await Promise.all([
+      publicCourse(base, course, lang),
       // Not cached: publication is rechecked on every request.
       fetchPublic<TChapterDetail>(
-        process.env.NEXT_PUBLIC_API_URL!,
+        base,
         "/course/" +
           encodeURIComponent(course) +
           "/chapter/" +
@@ -102,7 +105,10 @@ export async function readerChapterSeed(
         lang
       ),
     ]);
-    return outline && { ...outline, chapter: detail };
+    return {
+      course: { path: detail.path, title: detail.title, status: detail.status },
+      chapter: chapterDetail,
+    };
   } catch {
     return undefined;
   }

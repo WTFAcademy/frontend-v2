@@ -6,8 +6,10 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 const markers = ["fixture-alice", "fixture-bob", "fixture-guest"];
 let withdrawn = false;
-let browserChapterReads = 0;
-const server = createServer((req, res) => {
+const slowCourse = "qa-slow-" + Date.now();
+let releaseOutline;
+const outlineGate = new Promise((resolve) => { releaseOutline = resolve; });
+const server = createServer(async (req, res) => {
   // Guest readers call the public API straight from the browser.
   res.setHeader("access-control-allow-origin", "*");
   res.setHeader("access-control-allow-headers", "*");
@@ -15,8 +17,8 @@ const server = createServer((req, res) => {
   const name = req.headers.authorization?.slice(7) || "fixture-guest";
   assert.ok(markers.includes(name));
   const url = new URL(req.url, "http://localhost");
-  if (req.headers.origin && url.pathname.endsWith("/chapter/intro"))
-    browserChapterReads++;
+  if (url.pathname === "/v1/course/" + slowCourse + "/chapters")
+    await outlineGate;
   const isPublic = url.pathname.includes("/public/");
   const requested = url.searchParams.get("lang") || req.headers.language;
   const lang = url.pathname.includes("/chapter/intro") ? "zh" : requested;
@@ -24,7 +26,8 @@ const server = createServer((req, res) => {
     assert.equal(req.headers.authorization, undefined);
     assert.equal(req.headers.cookie, undefined);
   }
-  const course = { lang, path: "qa", title: "QA", status: "published" };
+  const coursePath = url.pathname.split("/course/")[1]?.split("/")[0] || "qa";
+  const course = { lang, path: coursePath, title: "QA", status: "published" };
   const chapter = {
     lang,
     path: "intro",
@@ -88,6 +91,24 @@ try {
     }),
   );
   const site = "http://127.0.0.1:4398";
+  // Hold only the reader outline. Require actual article HTML before releasing
+  // it, independently of machine speed or the fallback skeleton.
+  try {
+    const response = await fetch(site + "/zh/course/" + slowCourse + "/intro", {
+      headers: { "sec-fetch-dest": "document" },
+      signal: AbortSignal.timeout(15000),
+    });
+    assert.equal(response.status, 200);
+    const decoder = new TextDecoder();
+    let html = "";
+    for await (const chunk of response.body) {
+      html += decoder.decode(chunk, { stream: true });
+      if (html.includes("<p>fixture-guest-zh</p>")) releaseOutline();
+    }
+    assert.ok(html.includes("<p>fixture-guest-zh</p>"), "article missing");
+  } finally {
+    releaseOutline();
+  }
   const get = (path, ua) =>
     fetch(site + path, { redirect: "manual", headers: { "user-agent": ua } });
   for (const ua of ["Mozilla/5.0", "Googlebot"]) {
@@ -139,6 +160,12 @@ try {
   });
   try {
     const page = await browser.newPage();
+    const duplicateReads = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (/^\/(?:v1|api\/academy)\/course\/qa(?:\/chapters|\/chapter\/intro)?$/.test(path))
+        duplicateReads.push(path);
+    });
     await page.goto(site + "/zh/course/qa/intro", { waitUntil: "load" });
     const next = page.locator('a[href="/zh/course/qa/both"]:visible').first();
     await page
@@ -148,10 +175,8 @@ try {
         { timeout: 15000 },
       )
       .catch(() => assert.fail("chapter page never hydrated"));
-    await page.waitForTimeout(1000);
-    const reads = browserChapterReads;
     await page.waitForTimeout(3000);
-    assert.equal(browserChapterReads, reads, "chapter page keeps refetching");
+    assert.deepEqual(duplicateReads, [], "guest hydration refetched reader data");
     await page.evaluate(() => (window.__sameDocument = true));
     await next.click();
     await page.waitForURL("**/zh/course/qa/both");
