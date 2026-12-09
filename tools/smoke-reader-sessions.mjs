@@ -1,13 +1,22 @@
 // Run next build (or dev) with NEXT_PUBLIC_API_URL=http://127.0.0.1:4499/v1,
 // then start that site on 127.0.0.1:4398 before running this script.
+// The browser step needs Playwright on NODE_PATH; set CHROME_BIN to reuse a local Chrome.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 const markers = ["fixture-alice", "fixture-bob", "fixture-guest"];
 let withdrawn = false;
+let browserChapterReads = 0;
 const server = createServer((req, res) => {
+  // Guest readers call the public API straight from the browser.
+  res.setHeader("access-control-allow-origin", "*");
+  res.setHeader("access-control-allow-headers", "*");
+  if (req.method === "OPTIONS") return res.end();
   const name = req.headers.authorization?.slice(7) || "fixture-guest";
   assert.ok(markers.includes(name));
   const url = new URL(req.url, "http://localhost");
+  if (req.headers.origin && url.pathname.endsWith("/chapter/intro"))
+    browserChapterReads++;
   const isPublic = url.pathname.includes("/public/");
   const requested = url.searchParams.get("lang") || req.headers.language;
   const lang = url.pathname.includes("/chapter/intro") ? "zh" : requested;
@@ -122,13 +131,45 @@ try {
     assert.doesNotMatch(xml, /\/en\/course\/qa\/intro|\/draft/);
     assert.match(xml, /hreflang="en"/);
   }
+  // The reader must hydrate in a real browser: a missing Suspense boundary still
+  // renders correct SSR HTML but refetches forever and never becomes interactive.
+  const { chromium } = createRequire(import.meta.url)("playwright");
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN,
+  });
+  try {
+    const page = await browser.newPage();
+    await page.goto(site + "/zh/course/qa/intro", { waitUntil: "load" });
+    const next = page.locator('a[href="/zh/course/qa/both"]:visible').first();
+    await page
+      .waitForFunction(
+        (a) => Object.keys(a).some((key) => key.startsWith("__reactProps")),
+        await next.elementHandle(),
+        { timeout: 15000 },
+      )
+      .catch(() => assert.fail("chapter page never hydrated"));
+    await page.waitForTimeout(1000);
+    const reads = browserChapterReads;
+    await page.waitForTimeout(3000);
+    assert.equal(browserChapterReads, reads, "chapter page keeps refetching");
+    await page.evaluate(() => (window.__sameDocument = true));
+    await next.click();
+    await page.waitForURL("**/zh/course/qa/both");
+    assert.equal(
+      await page.evaluate(() => window.__sameDocument),
+      true,
+      "chapter link reloaded the whole page",
+    );
+  } finally {
+    await browser.close();
+  }
   withdrawn = true;
   assert.equal(
     (await get("/zh/course/qa/intro/source", "Mozilla/5.0")).status,
     404,
   );
   console.log(
-    "PASS two concurrent sessions and a guest render isolated HTML in the URL locale; anonymous discovery, source, 404s and language alternates verified",
+    "PASS two concurrent sessions and a guest render isolated HTML in the URL locale; anonymous discovery, source, 404s and language alternates verified; the reader hydrates, stops fetching and navigates in place",
   );
 } finally {
   server.close();
