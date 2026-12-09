@@ -50,7 +50,9 @@ function Markdown({
         ) : (
         <PhotoProvider>
           <PhotoView key={props.src} src={props.src}>
-            <div className="flex justify-center items-center cursor-zoom-in my-4">
+            {/* Markdown images sit inside <p>, which cannot contain a <div>:
+                the browser would move it and break hydration. */}
+            <span className="flex justify-center items-center cursor-zoom-in my-4">
               <Image
                 src={props.src}
                 alt={props.alt || ""}
@@ -61,7 +63,7 @@ function Markdown({
                 quality={75}
                 sizes="100vw"
               />
-            </div>
+            </span>
           </PhotoView>
         </PhotoProvider>
         ),
