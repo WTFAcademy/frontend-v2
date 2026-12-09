@@ -17,11 +17,16 @@ const catalog = unstable_cache(
       LOCALES.map(async (lang) => {
         add("", lang);
         add("/course", lang);
-        const courses = await getCatalog(lang);
-        for (const course of courses.published) {
+        const courses = (await getCatalog(lang)).published;
+        // Fetch outlines in parallel. Any failure still rejects the whole
+        // sitemap, so a partial one is never cached.
+        const outlines = await Promise.all(
+          courses.map((course) => getOutline(course.path, lang)),
+        );
+        courses.forEach((course, i) => {
           const path = "/course/" + encodeURIComponent(course.path);
           if (course.lang === lang) add(path, lang, course.updated_at);
-          for (const chapter of await getOutline(course.path, lang)) {
+          for (const chapter of outlines[i]) {
             if (chapter.lang === lang && chapter.status === "published")
               add(
                 path + "/" + encodeURIComponent(chapter.path),
@@ -29,7 +34,7 @@ const catalog = unstable_cache(
                 chapter.updated_at,
               );
           }
-        }
+        });
       }),
     );
     return [...editions]

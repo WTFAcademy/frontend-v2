@@ -3,7 +3,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import NavItem, { NavSelectionItem, NavSwitchItem } from "../nav-item";
 import { FORUM_URL } from "@/features/home/constants";
-import { getCourseWithType } from "@/features/course/api/use-courses-api";
+import { coursesWithTypeQuery } from "@/features/course/api/use-courses-api";
 import { Separator } from "../ui/separator";
 import { useTheme } from "next-themes";
 import { useDictionary } from "@/features/lang";
@@ -17,10 +17,7 @@ const Sidebar = () => {
   const t = useDictionary();
   const { logout, isLogin } = useAuth();
 
-  const { data } = useSuspenseQuery({
-    queryKey: ["coursesWithType", language],
-    queryFn: () => getCourseWithType(language),
-  });
+  const { data } = useSuspenseQuery(coursesWithTypeQuery(language));
 
   const courseItems =
     data?.map(({ name, list }) => {

@@ -5,7 +5,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
-import { getCourseWithType } from "../api/use-courses-api";
+import { coursesWithTypeQuery } from "../api/use-courses-api";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import Image from "@/components/image";
 import React from "react";
@@ -22,10 +22,7 @@ const CourseDetailHeader = () => {
     path.split("/").pop() || null
   );
 
-  const { data } = useSuspenseQuery({
-    queryKey: ["coursesWithType", lang],
-    queryFn: () => getCourseWithType(lang),
-  });
+  const { data } = useSuspenseQuery(coursesWithTypeQuery(lang));
 
   const courseGroups = data?.map(({name, list}) => {
     return {
