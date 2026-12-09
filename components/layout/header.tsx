@@ -34,7 +34,7 @@ import CourseCascaderPanel from "@/features/course/components/course-cascader-pa
 import { FORUM_URL } from "@/features/home/constants";
 import { usePathname } from "next/navigation";
 import Sidebar from "./sidebar";
-import AuthModal from "@/features/auth/components/auth-modal";
+import dynamic from "next/dynamic";
 import { useMobileReaderInteraction } from "@/features/course/hooks/use-mobile-reader-interaction";
 import { AnimatePresence, motion } from "framer-motion";
 import { useDictionary } from "@/features/lang";
@@ -67,6 +67,11 @@ const ListItem = React.forwardRef<
   );
 });
 ListItem.displayName = "ListItem";
+
+// The modal pulls in SIWE and ethers; load it only when someone opens it.
+const AuthModal = dynamic(() => import("@/features/auth/components/auth-modal"), {
+  ssr: false,
+});
 
 const options = [
   {

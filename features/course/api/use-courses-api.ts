@@ -1,5 +1,6 @@
 import request, { TResponse } from "@/lib/request";
 import { get, set } from "lodash-es";
+import { queryOptions } from "@tanstack/react-query";
 
 export type TCourse = {
   id: number;
@@ -71,6 +72,14 @@ export const getCourseWithType = async (lang?:string) => {
   const res = await request.get<TResponse<{ category: TCategory[] }>>(`/category`,{headers:{Language:lang}});
   return get(res, "data.data.category", []);
 };
+
+// The course menu changes rarely; don't refetch it every time a menu opens.
+export const coursesWithTypeQuery = (lang?: string) =>
+  queryOptions({
+    queryKey: ["coursesWithType", lang],
+    queryFn: () => getCourseWithType(lang),
+    staleTime: 5 * 60_000,
+  });
 
 export const getCourseDetailByPath = async (path: string, lang?:string) => {
   const res = await request.get<TResponse<TCourse>>(

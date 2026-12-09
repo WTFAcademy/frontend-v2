@@ -5,21 +5,39 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useSuspenseQueries } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
-import { useReader, useWarmChapter } from "../api/reader";
+import {
+  useChapterLinkWarmup,
+  useReader,
+  type ReaderCourse,
+} from "../api/reader";
+import type { TChapter } from "../api/use-chapters-api";
+import useAuth from "@/features/auth/hooks/use-auth";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useDictionary } from "@/features/lang";
 
-const CourseSidebar = ({ coursePath }: { coursePath: string }) => {
+const CourseSidebar = ({
+  coursePath,
+  initial,
+}: {
+  coursePath: string;
+  // Guest-only server reads; members load per-user progress in the browser.
+  initial?: { course: ReaderCourse; chapters: TChapter[] };
+}) => {
   const router = useRouter();
   const pathname = usePathname();
   const t = useDictionary();
 
   const reader = useReader(coursePath);
+  const { isLogin } = useAuth();
+  const seed = isLogin ? undefined : initial;
   const [{ data: course }, { data: chapters }] = useSuspenseQueries({
-    queries: [reader.course, reader.list],
+    queries: [
+      { ...reader.course, initialData: seed?.course },
+      { ...reader.list, initialData: seed?.chapters },
+    ],
   });
-  const warm = useWarmChapter(coursePath);
+  const warmup = useChapterLinkWarmup(coursePath);
 
   const isActive = (routePath: string) => {
     return routePath === pathname.split("/").pop();
@@ -46,8 +64,9 @@ const CourseSidebar = ({ coursePath }: { coursePath: string }) => {
           {chapters.map((chapter, index) => (
             <Link
               key={chapter.path}
-              onMouseEnter={() => warm(chapter.path)}
-              onFocus={() => warm(chapter.path)}
+              {...warmup(chapter.path)}
+              // No loading.tsx on the chapter route: an RSC prefetch is discarded.
+              prefetch={false}
               href={`/${reader.lang}/course/${coursePath}/${chapter.path}`}
               className={cn(
                 "relative flex justify-between items-center px-6 py-[14px] hover:bg-wtf-background-block cursor-pointer",

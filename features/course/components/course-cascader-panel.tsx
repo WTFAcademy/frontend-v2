@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { getCourseWithType } from "../api/use-courses-api";
+import { coursesWithTypeQuery } from "../api/use-courses-api";
 import { CascaderPanel } from "@/components/cascader-panel";
 import { useParams, useRouter } from "next/navigation";
 import { capitalizeFirstLetter } from "./course-keyword-tag";
@@ -7,10 +7,7 @@ import { capitalizeFirstLetter } from "./course-keyword-tag";
 const CourseCascaderPanel = () => {
   const router = useRouter();
   const {lang} = useParams<{lang:string}>();
-  const { data } = useSuspenseQuery({
-    queryKey: ["coursesWithType", lang],
-    queryFn: () => getCourseWithType(lang),
-  });
+  const { data } = useSuspenseQuery(coursesWithTypeQuery(lang));
 
   const courseOptions = data?.map(({name, list}) => {
     return {

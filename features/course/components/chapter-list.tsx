@@ -5,7 +5,11 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import type { TChapter } from "../api/use-chapters-api";
 import useAuth from "@/features/auth/hooks/use-auth";
-import { useReader, useWarmChapter } from "../api/reader";
+import {
+  useChapterLinkWarmup,
+  useReader,
+  useWarmChapter,
+} from "../api/reader";
 import { Icons } from "@/components/icons";
 import Link from "next/link";
 import { useDictionary } from "@/features/lang";
@@ -28,6 +32,7 @@ const ChapterProgressButton = ({
   return (
     <Link
       href={href}
+      prefetch={false}
       className="relative z-20 border border-wtf-border-outline rounded-sm w-[80px] h-[34px] flex items-center justify-center overflow-hidden cursor-pointer"
     >
       {children}
@@ -97,7 +102,8 @@ const ChapterList = ({
     ...reader.list,
     initialData: isLogin ? undefined : initialChapters,
   });
-  const warm = useWarmChapter(coursePath, chapters[0]?.path);
+  useWarmChapter(coursePath, chapters[0]?.path);
+  const warmup = useChapterLinkWarmup(coursePath);
   useEffect(() => {
     if (course.path)
       cache.setQueryData(reader.course.queryKey, {
@@ -150,8 +156,9 @@ const ChapterList = ({
                   <h2 className="text-wtf-content-1 text-base font-semibold">
                     <Link
                       className="after:absolute after:inset-0 after:z-10"
-                      onMouseEnter={() => warm(chapter.path)}
-                      onFocus={() => warm(chapter.path)}
+                      {...warmup(chapter.path)}
+                      // No loading.tsx on the chapter route: an RSC prefetch is discarded.
+                      prefetch={false}
                       href={`/${lang}/course/${coursePath}/${chapter.path}`}
                     >
                       {chapter.title}
