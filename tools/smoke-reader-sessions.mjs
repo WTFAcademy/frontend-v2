@@ -32,7 +32,8 @@ const server = createServer(async (req, res) => {
     lang,
     path: "intro",
     id: 12,
-    content: name + "-" + req.headers.language,
+    // A Markdown image renders inside <p>; its zoom wrapper once broke hydration there.
+    content: name + "-" + req.headers.language + "\n\n![diagram](/images/fixture.png)",
     title: "Intro",
     status: "published",
     quiz_questions: 0,
@@ -161,6 +162,15 @@ try {
   try {
     const page = await browser.newPage();
     const duplicateReads = [];
+    const reactErrors = [];
+    const recordReactError = (text) => {
+      if (/Minified React error|Hydration|did not match/i.test(text))
+        reactErrors.push(text);
+    };
+    page.on("pageerror", (error) => recordReactError(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") recordReactError(message.text());
+    });
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
       if (/^\/(?:v1|api\/academy)\/course\/qa(?:\/chapters|\/chapter\/intro)?$/.test(path))
@@ -177,6 +187,7 @@ try {
       .catch(() => assert.fail("chapter page never hydrated"));
     await page.waitForTimeout(3000);
     assert.deepEqual(duplicateReads, [], "guest hydration refetched reader data");
+    assert.deepEqual(reactErrors, [], "the chapter page failed to hydrate cleanly");
     await page.evaluate(() => (window.__sameDocument = true));
     await next.click();
     await page.waitForURL("**/zh/course/qa/both");
