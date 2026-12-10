@@ -20,6 +20,7 @@ import useAuth from "../../hooks/use-auth";
 import { useState } from "react";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { useAppKitState } from "@reown/appkit/react";
+import WagmiProvider from "../../contexts/wagmi-context";
 
 export enum STEP {
   Login = "login",
@@ -32,7 +33,14 @@ type TAuthModalProps = {
   onOpenChange: (open: boolean) => void;
 };
 
-export const AuthModal = ({
+// This module is loaded on demand, so the wallet stack comes with it.
+export const AuthModal = (props: TAuthModalProps) => (
+  <WagmiProvider>
+    <AuthModalContent {...props} />
+  </WagmiProvider>
+);
+
+const AuthModalContent = ({
   open,
   onOpenChange,
 }: TAuthModalProps) => {

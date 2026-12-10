@@ -11,7 +11,7 @@ import { isAxiosError } from "axios";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getUserApi } from "../api/use-user-api";
 import { TAuthUser } from "../type";
-import { useDisconnect } from "@reown/appkit/react";
+import { hasWalletConnection } from "../wallet-cookie";
 
 type TProps = {
   children: React.ReactNode;
@@ -37,7 +37,6 @@ export const AuthContext = React.createContext<TAuthContext>(
 
 export const AuthProvider = ({ children, initialSession }: TProps) => {
   const [isRegistering, setIsRegistering] = useState(false);
-  const { disconnect } = useDisconnect();
   const cache = useQueryClient();
   const [mounted, setMounted] = useState(false);
   const [session, setSession] = useState(initialSession);
@@ -128,12 +127,16 @@ export const AuthProvider = ({ children, initialSession }: TProps) => {
     popupAttempt.current?.abort();
     try {
       const signedOut = await endSession(session);
-      if (signedOut) void disconnect();
+      // Load the wallet stack only when there is a connection to end.
+      if (signedOut && hasWalletConnection(document.cookie))
+        await import("./wagmi-context")
+          .then(({ disconnectWallet }) => disconnectWallet())
+          .catch(() => undefined);
       window.location.reload();
     } catch {
       toast.error(document.documentElement.lang === "zh" ? "退出失败，请重试" : "Could not sign out. Please retry.");
     }
-  }, [disconnect, endSession, session]);
+  }, [endSession, session]);
   const state = useMemo(
     () => ({
       readerSession,
