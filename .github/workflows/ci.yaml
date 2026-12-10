@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: typecheck / lint / test / build / reader smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # The reader smoke test serves its own mock API on this port.
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:4499/v1
+      NEXT_PUBLIC_PROJECT_ID: ci-fixture
+      NEXT_PUBLIC_SBT_CHAIN_ID: "11155111"
+      NEXT_PUBLIC_SITE_URL: https://www.wtf.academy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+      # Playwright stays out of package.json: only this job needs it.
+      - name: Install Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save playwright@1.55
+          npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
+      - name: Reader smoke test (SSR, hydration, in-place navigation)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          pnpm exec next start -H 127.0.0.1 -p 4398 > "$RUNNER_TEMP/next.log" 2>&1 &
+          for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:4398/ && break; sleep 1; done
+          node tools/smoke-reader-sessions.mjs || { tail -50 "$RUNNER_TEMP/next.log"; exit 1; }
