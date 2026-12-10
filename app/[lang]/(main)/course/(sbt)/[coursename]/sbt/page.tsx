@@ -10,6 +10,7 @@ import {
 } from "@/features/sbt/atoms";
 import ClaimStepper from "@/features/sbt/components/claim-stepper";
 import ClaimSuccess from "@/features/sbt/components/claim-success";
+import WagmiProvider from "@/features/auth/contexts/wagmi-context";
 import Title from "@/features/sbt/components/title";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useAtom, useSetAtom } from "jotai";
@@ -64,7 +65,13 @@ const CourseSbtPage = ({ params }: { params: { coursename: string; lang: string 
           <span className="font-base text-center mt-6">NFT Certificate</span>
         </div>
         <div className="flex-1">
-          {isClaimed ? <ClaimSuccess /> : <ClaimStepper key={readerSession + course.data.id} />}
+          {isClaimed ? (
+            <ClaimSuccess />
+          ) : (
+            <WagmiProvider>
+              <ClaimStepper key={readerSession + course.data.id} />
+            </WagmiProvider>
+          )}
         </div>
       </div>
     </div>

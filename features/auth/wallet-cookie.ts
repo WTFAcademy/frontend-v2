@@ -12,3 +12,14 @@ export function walletStoreJSON(value: string | null | undefined) {
     return null;
   }
 }
+
+// True when a document.cookie string still holds an active wagmi connection.
+export function hasWalletConnection(cookies: string) {
+  const raw = cookies
+    .split(/;\s*/)
+    .find((pair) => pair.startsWith(walletStoreCookie + "="))
+    ?.slice(walletStoreCookie.length + 1);
+  const json = walletStoreJSON(raw);
+  if (!json) return false;
+  return JSON.parse(json).state.current != null;
+}
