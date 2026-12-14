@@ -56,7 +56,7 @@ export function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     // Skip all internal paths (_next)
-    "/((?!_next|api/|svgs/|images/|constants/|favicon|robots\\.txt$|sitemap\\.xml$|\\.well-known/).*)",
+    "/((?!_next|api/|svgs/|images/|constants/|favicon|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|\\.well-known/).*)",
     // Optional: only run on root (/) URL
     // '/'
   ],

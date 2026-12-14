@@ -142,6 +142,16 @@ try {
         404,
       );
     }
+    const llms = await get("/llms.txt", ua);
+    assert.equal(llms.status, 200);
+    const index = await llms.text();
+    assert.match(index, /^# WTF Academy\n/);
+    const links = index.match(/\(https:[^)]+\)/g);
+    assert.deepEqual(links, [
+      "(https://www.wtf.academy/zh/course/qa/intro/source)",
+      "(https://www.wtf.academy/zh/course/qa/both/source)",
+      "(https://www.wtf.academy/en/course/qa/both/source)",
+    ]);
     const sitemap = await get("/sitemap.xml", ua);
     assert.equal(sitemap.status, 200);
     const xml = await sitemap.text();
