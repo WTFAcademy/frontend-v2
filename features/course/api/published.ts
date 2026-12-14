@@ -10,6 +10,7 @@ type CatalogItem = {
   title: string;
   status: string;
   updated_at?: string;
+  description?: string;
 };
 type Course = CatalogItem & { description: string; cover: string };
 type Chapter = CatalogItem & {
